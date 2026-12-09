@@ -340,23 +340,22 @@
     const awal = x.bulan.length && x.bulan[0].slice(0, 4) === String(thn) ? (+x.bulan[0].slice(5, 7) || 1) : 1;
     for (let m = awal; m <= 12; m++) {
       const key = thn + '-' + (m < 10 ? '0' : '') + m;
-      const r = { bulan: BLN_PENUH[m - 1], iur: '', jml: '', kej: '', st: '' };
       const i = x.bulan.indexOf(key);
+      const v = i >= 0 ? (o.bayar[i] || 0) : 0;
+      const rd = i >= 0 ? ((o.rapel && o.rapel[i]) || '') : '';
+      // Sudah pensiun (PENSIUN_OUT): bulan sesudah bulan pensiun tidak ditampilkan, kecuali ada pembayaran tercatat.
+      if (o.pensiun && key >= o.pensiun && !(v > 0 || rd)) continue;
+      const r = { bulan: BLN_PENUH[m - 1], iur: '', jml: '', kej: '', st: '' };
       if (i >= 0 && key <= d.bulan_ini) {
-        const v = o.bayar[i] || 0;
-        const rd = (o.rapel && o.rapel[i]) || '';
         const lunasDi = !!(o.lunas && o.lunas[i] && o.lunas[i].length);
-        const pensiun = !!(o.pensiun && key >= o.pensiun && !(v > 0 || rd));
-        if (!pensiun) {
-          const iu = iuranBulan(x, i);
-          r.iur = iu > 0 ? rp(iu) : '';
-          const k = ketBulan(x, o, i, key, v, rd, ops);
-          const bayar = v > 0 || !!rd || lunasDi;
-          r.st = bayar ? 'ok' : (ops ? '' : 'bad');
-          r.jml = r.st ? (v > 0 ? rp(v) : '–') : '';
-          r.kej = ops && k.teks === 'Belum Nitip' ? '' : k.teks;
-          if (k.kurang > 0) r.kej += (r.kej ? ' · ' : '') + 'Kurang ' + rp(k.kurang);
-        }
+        const iu = iuranBulan(x, i);
+        r.iur = iu > 0 ? rp(iu) : '';
+        const k = ketBulan(x, o, i, key, v, rd, ops);
+        const bayar = v > 0 || !!rd || lunasDi;
+        r.st = bayar ? 'ok' : (ops ? '' : 'bad');
+        r.jml = r.st ? (v > 0 ? rp(v) : '–') : '';
+        r.kej = ops && k.teks === 'Belum Nitip' ? '' : k.teks;
+        if (k.kurang > 0) r.kej += (r.kej ? ' · ' : '') + 'Kurang ' + rp(k.kurang);
       }
       rows.push(r);
     }
@@ -496,6 +495,8 @@
   // Kartu di layar: dropdown nama + tahun, lalu kartu orang yang dipilih. Tema mengikuti situs; bulan tercatat hijau, belum bayar merah, selain itu polos.
   function kartuView(d, jenis) {
     const x = d[jenis];
+    // Anggota yang sudah pensiun tampil sampai akhir tahun pensiunnya; mulai tahun berikutnya tidak tampil lagi.
+    const ang = x.orang.filter(function (o) { return !(o.pensiun && +o.pensiun.slice(0, 4) < +d.bulan_ini.slice(0, 4)); });
     const tahun = [];
     x.bulan.forEach(function (b) { const y = b.slice(0, 4); if (b <= d.bulan_ini && tahun.indexOf(y) < 0) tahun.push(y); });
     if (!tahun.length) tahun.push(d.bulan_ini.slice(0, 4));
@@ -506,7 +507,7 @@
     c.append(el('p', 'hint iks-ksub', 'Ketik nama atau pilih dari daftar untuk melihat riwayat pembayaran iuran.'));
     const bar = el('div', 'iks-kbar');
     // Kolom nama: bisa diketik (mencari) atau dibuka sebagai daftar penuh.
-    let cur = x.orang.findIndex(function (o) { return o.nama === state.nama[jenis]; });
+    let cur = ang.findIndex(function (o) { return o.nama === state.nama[jenis]; });
     let act = -1, tampil = [];
     const cb = el('div', 'iks-cb');
     const inp = el('input', 'input iks-cbin'); inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false;
@@ -522,11 +523,11 @@
     function bukaDaftar(q) {
       const kata = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
       tampil = [];
-      x.orang.forEach(function (o, k) { const n = o.nama.toLowerCase(); if (kata.every(function (w) { return n.indexOf(w) >= 0; })) tampil.push(k); });
+      ang.forEach(function (o, k) { const n = o.nama.toLowerCase(); if (kata.every(function (w) { return n.indexOf(w) >= 0; })) tampil.push(k); });
       ul.replaceChildren();
       if (!tampil.length) { const li = el('li', 'iks-cbnone', 'Nama tidak ditemukan.'); li.setAttribute('role', 'presentation'); ul.append(li); }
       tampil.forEach(function (k, n) {
-        const li = el('li', 'iks-cbopt' + (k === cur ? ' dipilih' : ''), x.orang[k].nama); li.setAttribute('role', 'option'); li.id = lid + '-' + k;
+        const li = el('li', 'iks-cbopt' + (k === cur ? ' dipilih' : ''), ang[k].nama); li.setAttribute('role', 'option'); li.id = lid + '-' + k;
         li.setAttribute('aria-selected', k === cur ? 'true' : 'false');
         li.addEventListener('mousedown', function (e) { e.preventDefault(); });
         li.addEventListener('click', function () { pilih(k); });
@@ -542,19 +543,19 @@
       act = n; li[n].classList.add('aktif'); inp.setAttribute('aria-activedescendant', li[n].id);
       li[n].scrollIntoView({ block: 'nearest' });
     }
-    function pilih(k) { cur = k; inp.value = x.orang[k].nama; tutupDaftar(); inp.blur(); gambar(); }
+    function pilih(k) { cur = k; inp.value = ang[k].nama; tutupDaftar(); inp.blur(); gambar(); }
     inp.addEventListener('focus', function () { inp.select(); bukaDaftar(''); });
     inp.addEventListener('input', function () { bukaDaftar(inp.value); });
     inp.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowDown') { e.preventDefault(); if (ul.hidden) bukaDaftar(inp.value); sorot(Math.min(act + 1, tampil.length - 1)); }
       else if (e.key === 'ArrowUp') { e.preventDefault(); sorot(Math.max(act - 1, 0)); }
       else if (e.key === 'Enter') { e.preventDefault(); if (!ul.hidden && tampil.length) pilih(tampil[act >= 0 ? act : 0]); }
-      else if (e.key === 'Escape') { tutupDaftar(); inp.value = cur >= 0 ? x.orang[cur].nama : ''; }
+      else if (e.key === 'Escape') { tutupDaftar(); inp.value = cur >= 0 ? ang[cur].nama : ''; }
     });
-    inp.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement === inp) return; tutupDaftar(); inp.value = cur >= 0 ? x.orang[cur].nama : ''; }, 120); });
+    inp.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement === inp) return; tutupDaftar(); inp.value = cur >= 0 ? ang[cur].nama : ''; }, 120); });
     tbl.addEventListener('mousedown', function (e) { e.preventDefault(); });
     tbl.addEventListener('click', function () { if (ul.hidden) { inp.focus(); } else { tutupDaftar(); } });
-    if (cur >= 0) inp.value = x.orang[cur].nama;
+    if (cur >= 0) inp.value = ang[cur].nama;
     const chips = el('div', 'iks-kchips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Tahun');
     const lth = el('div', 'iks-fld iks-kth-l'); lth.append(el('span', 'iks-cap', 'Tahun'), chips);
     bar.append(lnm, lth);
@@ -568,7 +569,7 @@
         b.addEventListener('click', function () { state.thn = y; gambar(); });
         chips.append(b);
       });
-      const o = cur < 0 ? null : x.orang[cur];
+      const o = cur < 0 ? null : ang[cur];
       state.nama[jenis] = o ? o.nama : '';
       if (!o) { holder.replaceChildren(el('p', 'hint iks-kkosong', 'Kartu akan tampil di sini setelah kamu memilih nama.')); return; }
       const thn = state.thn;

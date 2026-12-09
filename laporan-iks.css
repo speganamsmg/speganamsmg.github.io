@@ -309,3 +309,14 @@ select.input { appearance: auto; }
   --ok-bg: color-mix(in srgb, #16a05a 14%, #ffffff); --bad-bg: color-mix(in srgb, #d8392f 10%, #ffffff);
   background: #ffffff; color: #121a33;
 }
+
+/* ── Daftar Iuran per Bulan juga selalu terang, juga di tema gelap ── */
+.iks-sheetcard {
+  color-scheme: light;
+  --bg: #f3f6fd; --surface: #ffffff; --ink: #121a33; --muted: #5a6683; --line: #dce2ee; --tint: #e8ecf6; --accent: #f5a800;
+  background: #ffffff; color: #121a33;
+}
+:root[data-theme="dark"] .iks-sheetcard .iks-tbl tbody tr.klik:hover th, :root[data-theme="dark"] .iks-sheetcard .iks-tbl tbody tr.klik:hover td { filter: brightness(0.97); }
+:root[data-theme="dark"] .iks-sheetcard .iks-tbl tbody tr.belum td.kosong, :root[data-theme="dark"] .iks-sheetcard .iks-tbl tbody tr.belum td .iks-v, :root[data-theme="dark"] .iks-sheetcard .iks-tbl tbody tr.belum td .iks-ket, :root[data-theme="dark"] .iks-sheetcard .iks-tbl tbody tr.belum .c-ket { color: #a3123f; }
+.iks-tbl thead th, .iks-tbl thead th.c-nama, .iks-tbl thead th.c-num, .iks-tbl thead th.c-ket { color: color-mix(in srgb, var(--muted) 70%, var(--ink)); }
+.iks-tbl thead th.now { color: var(--ink); }
