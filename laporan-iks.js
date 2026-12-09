@@ -137,7 +137,9 @@
   // opsional = iuran sukarela (Pensiun): yang tidak membayar tidak diberi warna merah dan tidak disebut "belum".
   function tabel(x, daftar, opsional) {
     const c = el('section', 'card dsec iks-sheetcard');
-    c.append(pilihBulan(daftar));
+    c.append(el('h2', 'iks-kjudul', 'Iuran per Bulan'), el('p', 'hint iks-ksub', 'Pilih bulan, lalu cari nama anggota.'));
+    const lb = el('label', 'iks-lbl', 'Bulan'); const pb = pilihBulan(daftar); lb.append(pb);
+    c.append(lb);
     const i = x.bulan.indexOf(state.bln);
     if (i < 0) { c.append(el('p', 'hint', 'Bulan ini belum ada di sheet iuran.')); return c; }
     // Rapel: bulan yang dilunasi lewat pembayaran di bulan lain (keterangan "Rapel Sep 26, Okt 26") dihitung sudah membayar.
@@ -186,6 +188,13 @@
         if (k.teks) tk.append(el('span', 'iks-ket', k.teks));
         if (k.kurang > 0) tk.append(el('span', 'iks-pil kurang', 'Kurang ' + rp(k.kurang)));
         tr.append(el('th', 'c-nama', o.nama), td, tk);
+        const jenisIni = opsional ? 'pensiun' : 'sosial';
+        tr.classList.add('klik'); tr.tabIndex = 0; tr.setAttribute('role', 'button');
+        tr.setAttribute('aria-label', 'Lihat kartu iuran ' + o.nama);
+        if (o.nama === state.nama[jenisIni]) { tr.classList.add('dipilih'); tr.setAttribute('aria-pressed', 'true'); }
+        const pilih = function () { pilihNama(jenisIni, o.nama, body, tr); };
+        tr.addEventListener('click', pilih);
+        tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pilih(); } });
         body.append(tr);
       });
       if (!n) {
@@ -200,10 +209,25 @@
     box.append(t);
     q.addEventListener('input', function () { state.q = q.value; gambarBaris(); });
     c.append(q);
+    c.append(el('p', 'hint iks-ktip', 'Ketuk sebuah nama untuk melihat kartunya.'));
     if (hanyaBox) c.append(hanyaBox);
     c.append(box);
     gambarBaris();
     return c;
+  }
+
+  // Ketuk nama di daftar: kartu orang itu terisi, barisnya ditandai; di layar sempit halaman naik ke kartu.
+  function pilihNama(jenis, nama, body, tr) {
+    const kp = stage.querySelector('.iks-kpage');
+    if (!kp) return;
+    kp.dispatchEvent(new CustomEvent('iks-pilih', { detail: nama }));
+    body.querySelectorAll('tr.dipilih').forEach(function (r) { r.classList.remove('dipilih'); r.removeAttribute('aria-pressed'); });
+    tr.classList.add('dipilih'); tr.setAttribute('aria-pressed', 'true');
+    const r = kp.getBoundingClientRect();
+    if (window.innerWidth < 1024 || r.top < 0 || r.top > window.innerHeight * 0.5) {
+      const kurang = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      kp.scrollIntoView({ behavior: kurang ? 'auto' : 'smooth', block: 'start' });
+    }
   }
 
   // Tab Sosial dan Pensiun: tabel iuran bulanan (seperti semula) + kartu per orang lewat dropdown.
@@ -487,7 +511,9 @@
     const idx0 = x.orang.findIndex(function (o) { return o.nama === state.nama[jenis]; });
     sel.value = idx0 >= 0 ? String(idx0) : '';
     const chips = el('div', 'iks-kchips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Tahun');
-    bar.append(sel, chips);
+    const lnm = el('label', 'iks-lbl iks-knm-l', 'Nama anggota'); lnm.append(sel);
+    const lth = el('div', 'iks-lbl iks-kth-l'); lth.append(el('span', '', 'Tahun'), chips);
+    bar.append(lnm, lth);
     const holder = el('div', 'iks-kisi');
     c.append(bar, holder);
 
@@ -557,6 +583,10 @@
       holder.replaceChildren(card, aksi);
     }
     sel.addEventListener('change', gambar);
+    c.addEventListener('iks-pilih', function (e) {
+      const k = x.orang.findIndex(function (o) { return o.nama === e.detail; });
+      if (k >= 0) { sel.value = String(k); gambar(); }
+    });
     gambar();
     return c;
   }

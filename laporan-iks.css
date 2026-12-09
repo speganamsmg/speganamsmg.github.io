@@ -250,3 +250,43 @@ select.input { appearance: auto; }
   .iks-kkey { display: block; }
   .iks-kfoot { flex-direction: column; gap: 0.15rem; padding: 0.2rem 1rem 0.9rem; }
 }
+
+/* ── Penyegaran tampilan: label, target sentuh, baris terpilih ── */
+.iks-lbl { display: block; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.iks-lbl > select, .iks-lbl > .iks-kchips { margin-top: 0.3rem; text-transform: none; letter-spacing: 0; }
+.iks-kbar { align-items: flex-end; }
+.iks-knm-l { flex: 1 1 14rem; min-width: 0; }
+.iks-kth-l { flex: none; }
+.iks-kth-l .iks-kchips { margin-top: 0.3rem; }
+.iks-kchip { min-height: 2.6rem; }
+.iks-sheetcard > .iks-lbl { margin-bottom: 0.7rem; }
+.iks-sheetcard > .iks-lbl .iks-bln { margin: 0.3rem 0 0; }
+.iks-tbl tbody tr.klik { cursor: pointer; }
+.iks-tbl tbody tr.klik:hover th, .iks-tbl tbody tr.klik:hover td { filter: brightness(0.97); }
+:root[data-theme="dark"] .iks-tbl tbody tr.klik:hover th, :root[data-theme="dark"] .iks-tbl tbody tr.klik:hover td { filter: brightness(1.14); }
+.iks-tbl tbody tr.klik:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.iks-tbl tbody tr.dipilih th, .iks-tbl tbody tr.dipilih td { box-shadow: inset 0 0 0 999px color-mix(in srgb, var(--ink) 12%, transparent); }
+.iks-tbl tbody tr.dipilih th { box-shadow: inset 4px 0 0 var(--ink), inset 0 0 0 999px color-mix(in srgb, var(--ink) 12%, transparent); }
+.iks-ktip { margin: 0 0 0.6rem; font-size: 0.8rem; }
+@media (pointer: coarse), (max-width: 640px) {
+  .iks-tbl tbody th, .iks-tbl tbody td { padding-top: 0.72rem; padding-bottom: 0.72rem; }
+  select.input, .iks-q { min-height: 2.9rem; }
+}
+@media (max-width: 640px) {
+  .iks-kbar { flex-direction: column; align-items: stretch; gap: 0.7rem; }
+  .iks-knm-l { flex: none; }
+  .iks-kth-l, .iks-kth-l .iks-kchips { width: 100%; box-sizing: border-box; }
+  .iks-kchips { flex-wrap: nowrap; }
+  .iks-kchip { flex: 1; text-align: center; }
+}
+
+/* ── Perbaikan kontras (hasil audit; minimal 4,5:1 untuk teks kecil) ── */
+.iks-tbl td.kosong, .iks-tbl tbody tr.opsional td.kosong { color: var(--muted); }
+.iks-tbl tbody tr.belum td.kosong, .iks-tbl tbody tr.belum td .iks-v, .iks-tbl tbody tr.belum td .iks-ket, .iks-tbl tbody tr.belum .c-ket { color: #a3123f; }
+:root[data-theme="dark"] .iks-tbl tbody tr.belum td.kosong, :root[data-theme="dark"] .iks-tbl tbody tr.belum td .iks-v, :root[data-theme="dark"] .iks-tbl tbody tr.belum td .iks-ket, :root[data-theme="dark"] .iks-tbl tbody tr.belum .c-ket { color: #ffb4c8; }
+.iks-kpage { --bad-teks: #b3261e; --ok-teks: #0d6b3a; }
+:root[data-theme="dark"] .iks-kpage { --bad-teks: #ff9a90; --ok-teks: #4fd98f; }
+.iks-ktbl tr.bad td.k { color: var(--bad-teks); }
+.iks-kpil { color: var(--ok-teks); }
+:root:not([data-theme="dark"]) .iks-kpil { color: var(--ok-teks); }
+.iks-out .o-cat { color: color-mix(in srgb, var(--muted) 75%, var(--ink)); }
