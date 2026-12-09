@@ -7,7 +7,8 @@
   const KEY = 'laporan';
   const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const BLN_PENUH = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  const state = { tab: 'sosial', q: '', bln: '', reset: false, hanya: false };
+  const state = { tab: 'sosial', q: '', bln: '', reset: false, hanya: false, kjenis: 'sosial', knama: '', kthn: '' };
+  const IURAN_WAJIB = { sosial: 40000, pensiun: 0 };   // nominal iuran wajib per bulan di kartu (pensiun sukarela: dikosongkan)
   let last = '';
   let timer = 0;
 
@@ -96,6 +97,21 @@
     return pd(L[0]) + ' s.d ' + pd(L[n - 1]);
   }
 
+  // Pembayaran susulan satu bulan = "Dibayar Agu 26"; dua bulan atau lebih sekaligus = "Rapel Agu 26".
+  // Kolom Ket dibuat sendiri dari nominal dan keterangan di sheet. Dipakai tabel bulanan dan kartu digital.
+  function ketBulan(x, o, i, bln, v, rd, ops) {
+    const L = o.lunas && o.lunas[i];
+    if (L && L.length) return { teks: 'Bayar ' + (L.length > 1 ? L.length + ' ' : '') + 'Bulan' + (L.length > 1 ? ': ' : ' ') + daftarBulan(L), kurang: (o.kurang && o.kurang[i]) || 0 };
+    if (rd && rd !== bln) {
+      const Lp = o.lunas && o.lunas[x.bulan.indexOf(rd)];
+      return { teks: (Lp && Lp.length > 1 ? 'Rapel, ' : '') + 'Dibayar ' + bulanPendek(rd, true), kurang: 0 };
+    }
+    const raw = (o.ket && o.ket[i]) || '';
+    if (raw) return { teks: judul(raw.replace(/\(\s*[-−–][^)]*\)/g, ' ')), kurang: (o.kurang && o.kurang[i]) || 0 };
+    if (v > 0 || rd) return { teks: '', kurang: 0 };
+    return { teks: ops ? 'Belum Nitip' : 'Belum Bayar', kurang: 0 };
+  }
+
   // Tabel iuran satu bulan: NAMA | IURAN | KET. Yang belum membayar diberi warna merah muda.
   // opsional = iuran sukarela (Pensiun): yang tidak membayar tidak diberi warna merah dan tidak disebut "belum".
   function tabel(x, daftar, opsional) {
@@ -105,20 +121,7 @@
     if (i < 0) { c.append(el('p', 'hint', 'Bulan ini belum ada di sheet iuran.')); return c; }
     // Rapel: bulan yang dilunasi lewat pembayaran di bulan lain (keterangan "Rapel Sep 26, Okt 26") dihitung sudah membayar.
     const rapelDi = function (o) { return (o.rapel && o.rapel[i]) || ''; };
-    // Pembayaran susulan satu bulan = "Dibayar Agu 26"; dua bulan atau lebih sekaligus = "Rapel Agu 26".
-    // Kolom Ket dibuat sendiri dari nominal dan keterangan di sheet.
-    const ketBaris = function (o, v, rd, ops) {
-      const L = o.lunas && o.lunas[i];
-      if (L && L.length) return { teks: 'Bayar ' + (L.length > 1 ? L.length + ' ' : '') + 'Bulan' + (L.length > 1 ? ': ' : ' ') + daftarBulan(L), kurang: (o.kurang && o.kurang[i]) || 0 };
-      if (rd && rd !== state.bln) {
-        const Lp = o.lunas && o.lunas[x.bulan.indexOf(rd)];
-        return { teks: (Lp && Lp.length > 1 ? 'Rapel, ' : '') + 'Dibayar ' + bulanPendek(rd, true), kurang: 0 };
-      }
-      const raw = (o.ket && o.ket[i]) || '';
-      if (raw) return { teks: judul(raw.replace(/\(\s*[-−–][^)]*\)/g, ' ')), kurang: (o.kurang && o.kurang[i]) || 0 };
-      if (v > 0 || rd) return { teks: '', kurang: 0 };
-      return { teks: ops ? 'Belum Nitip' : 'Belum Bayar', kurang: 0 };
-    };
+    const ketBaris = function (o, v, rd, ops) { return ketBulan(x, o, i, state.bln, v, rd, ops); };
     // Sudah pensiun (tercatat di PENSIUN_OUT) dan tidak membayar: tidak dihitung dan tidak disebut "Belum".
     const pensiunDi = function (o) { return !!(o.pensiun && state.bln >= o.pensiun && !(o.bayar[i] > 0 || rapelDi(o))); };
     const nAktif = x.orang.filter(function (o) { return !pensiunDi(o); }).length;
@@ -271,6 +274,197 @@
     return f;
   }
 
+  // ── Kartu digital: kartu iuran satu orang per tahun, bisa diunduh sebagai PDF atau JPEG ──
+  // Digambar di kanvas supaya pratinjau dan hasil unduhan sama persis. Ukuran logis 840 × 603, dikali 2 saat disimpan.
+  const KARTU = { w: 840, h: 603, skala: 2 };
+  const KOLOM = [['No', 42], ['Bulan', 124], ['Tanggal', 104], ['Iuran\nWajib', 104], ['Kejadian', 196], ['Jumlah', 104], ['Paraf', 118]];
+
+  // Isi 12 baris kartu dari data satu orang. Bulan yang belum tiba, belum ada di sheet, atau sesudah pensiun dikosongkan.
+  function barisKartu(d, jenis, o, thn) {
+    const x = d[jenis];
+    const ops = jenis === 'pensiun';
+    const rows = [];
+    for (let m = 1; m <= 12; m++) {
+      const key = thn + '-' + (m < 10 ? '0' : '') + m;
+      const r = { bulan: BLN_PENUH[m - 1], iuran: '', kej: '', jml: '' };
+      const i = x.bulan.indexOf(key);
+      if (i >= 0 && key <= d.bulan_ini) {
+        const v = o.bayar[i] || 0;
+        const rd = (o.rapel && o.rapel[i]) || '';
+        const pensiun = !!(o.pensiun && key >= o.pensiun && !(v > 0 || rd));
+        if (!pensiun) {
+          const k = ketBulan(x, o, i, key, v, rd, ops);
+          r.iuran = IURAN_WAJIB[jenis] > 0 ? rp(IURAN_WAJIB[jenis]) : '';
+          r.kej = ops && k.teks === 'Belum Nitip' ? '' : k.teks;
+          if (k.kurang > 0) r.kej += (r.kej ? ' · ' : '') + 'Kurang ' + rp(k.kurang);
+          r.jml = v > 0 ? rp(v) : '';
+        }
+      }
+      rows.push(r);
+    }
+    return rows;
+  }
+
+  function gambarKartu(canvas, jenis, nama, thn, rows) {
+    const S = KARTU.skala, W = KARTU.w, H = KARTU.h;
+    canvas.width = W * S; canvas.height = H * S;
+    const c = canvas.getContext('2d');
+    c.scale(S, S);
+    const FONT = 'Arial, Helvetica, sans-serif';
+    c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#000'; c.fillStyle = '#000'; c.lineWidth = 1;
+    c.strokeRect(6.5, 6.5, W - 13, H - 13);
+
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = 'bold 20px ' + FONT; c.fillText('IKATAN KESETIAKAWANAN SOSIAL', W / 2, 44);
+    c.font = 'bold 16px ' + FONT; c.fillText('SMP NEGERI 36 SEMARANG', W / 2, 68);
+    c.fillText('KARTU IKS ' + (jenis === 'pensiun' ? 'PENSIUN' : 'SOSIAL'), W / 2, 90);
+
+    // Nama dan tahun, bergaris bawah seperti kartu cetak.
+    c.textAlign = 'left'; c.font = '14px ' + FONT;
+    const baris = function (y, label, isi) {
+      c.font = '14px ' + FONT; c.fillText(label, 26, y);
+      c.fillText(':', 94, y);
+      c.beginPath(); c.moveTo(108, y + 11.5); c.lineTo(W - 26, y + 11.5); c.stroke();
+      c.font = 'bold 15px ' + FONT; c.fillText(isi, 114, y - 1);
+    };
+    baris(128, 'Nama', nama);
+    baris(154, 'Tahun', String(thn));
+
+    // Tabel
+    const x0 = 24, y0 = 178, hh = 42, rh = 29;
+    const tw = KOLOM.reduce(function (a, k) { return a + k[1]; }, 0);
+    const xs = [x0];
+    KOLOM.forEach(function (k) { xs.push(xs[xs.length - 1] + k[1]); });
+    const yb = y0 + hh + rh * 12;
+    c.lineWidth = 1;
+    c.strokeRect(x0 + 0.5, y0 + 0.5, tw, yb - y0);
+    xs.slice(1, -1).forEach(function (x) { c.beginPath(); c.moveTo(x + 0.5, y0); c.lineTo(x + 0.5, yb); c.stroke(); });
+    c.beginPath(); c.moveTo(x0, y0 + hh + 0.5); c.lineTo(x0 + tw, y0 + hh + 0.5); c.stroke();
+    for (let r = 1; r < 12; r++) { const y = y0 + hh + rh * r + 0.5; c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + tw, y); c.stroke(); }
+
+    c.textAlign = 'center'; c.font = 'bold 12.5px ' + FONT;
+    KOLOM.forEach(function (k, j) {
+      const cx = (xs[j] + xs[j + 1]) / 2, ls = k[0].split('\n');
+      ls.forEach(function (t, n) { c.fillText(t, cx, y0 + hh / 2 + (n - (ls.length - 1) / 2) * 15); });
+    });
+
+    // Teks yang kepanjangan dikecilkan, lalu dipotong dengan "…".
+    const muat = function (t, lebar, px) {
+      let f = px;
+      c.font = f + 'px ' + FONT;
+      while (c.measureText(t).width > lebar && f > 9) { f -= 0.5; c.font = f + 'px ' + FONT; }
+      if (c.measureText(t).width > lebar) { while (t.length > 1 && c.measureText(t + '…').width > lebar) t = t.slice(0, -1); t += '…'; }
+      return t;
+    };
+    rows.forEach(function (r, n) {
+      const cy = y0 + hh + rh * n + rh / 2 + 0.5;
+      c.fillStyle = '#000';
+      c.textAlign = 'center'; c.font = '12.5px ' + FONT; c.fillText(String(n + 1), (xs[0] + xs[1]) / 2, cy);
+      c.textAlign = 'left'; c.font = '12.5px ' + FONT; c.fillText(r.bulan, xs[1] + 9, cy);
+      c.textAlign = 'right';
+      if (r.iuran) { c.font = '12.5px ' + FONT; c.fillText(r.iuran, xs[4] - 9, cy); }
+      if (r.jml) { c.font = 'bold 12.5px ' + FONT; c.fillText(r.jml, xs[6] - 9, cy); }
+      c.textAlign = 'left';
+      if (r.kej) c.fillText(muat(r.kej, KOLOM[4][1] - 14, 12), xs[4] + 7, cy);
+    });
+  }
+
+  // PDF satu halaman berisi gambar JPEG kartu (tanpa pustaka luar). Ukuran halaman 21 cm lebar, tinggi mengikuti kartu.
+  function buatPdf(jpegBytes, pxW, pxH) {
+    const pw = 595.28, ph = Math.round(pw * pxH / pxW * 100) / 100;
+    const enc = new TextEncoder();
+    const bagian = [];
+    const offs = [];
+    let len = 0;
+    const tulis = function (b) { const u = typeof b === 'string' ? enc.encode(b) : b; bagian.push(u); len += u.length; };
+    const obj = function (n, isi) { offs[n] = len; tulis(n + ' 0 obj\n' + isi + '\nendobj\n'); };
+    tulis('%PDF-1.4\n%âãÏÓ\n');
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+    obj(2, '<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    obj(3, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + pw + ' ' + ph + '] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>');
+    const cs = 'q ' + pw + ' 0 0 ' + ph + ' 0 0 cm /Im0 Do Q';
+    obj(4, '<< /Length ' + cs.length + ' >>\nstream\n' + cs + '\nendstream');
+    offs[5] = len;
+    tulis('5 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + pxW + ' /Height ' + pxH + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpegBytes.length + ' >>\nstream\n');
+    tulis(jpegBytes);
+    tulis('\nendstream\nendobj\n');
+    const xref = len;
+    let t = 'xref\n0 6\n0000000000 65535 f \n';
+    for (let n = 1; n <= 5; n++) t += String(offs[n]).padStart(10, '0') + ' 00000 n \n';
+    tulis(t + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+    return new Blob(bagian, { type: 'application/pdf' });
+  }
+
+  function unduh(blob, nama) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = nama;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+  }
+
+  function kartuView(d) {
+    const f = document.createDocumentFragment();
+    const c = el('section', 'card dsec iks-kartu');
+    const jenisOk = ['sosial', 'pensiun'].filter(function (j) { return d[j].ok && d[j].orang.length; });
+    if (!jenisOk.length) { f.append(note('Data belum tersedia', 'Daftar anggota belum diisi.')); return f; }
+    if (jenisOk.indexOf(state.kjenis) < 0) state.kjenis = jenisOk[0];
+    const x = d[state.kjenis];
+    const tahun = [];
+    x.bulan.forEach(function (b) { const y = b.slice(0, 4); if (b <= d.bulan_ini && tahun.indexOf(y) < 0) tahun.push(y); });
+    if (!tahun.length) tahun.push(d.bulan_ini.slice(0, 4));
+    if (tahun.indexOf(state.kthn) < 0) state.kthn = tahun.indexOf(d.bulan_ini.slice(0, 4)) >= 0 ? d.bulan_ini.slice(0, 4) : tahun[tahun.length - 1];
+    const orang = x.orang.slice();
+    if (!orang.some(function (o) { return o.nama === state.knama; })) state.knama = '';
+
+    // Pilihan jenis, nama, tahun
+    const seg = el('div', 'iks-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Jenis kartu');
+    [['sosial', 'Sosial'], ['pensiun', 'Pensiun']].forEach(function (j) {
+      if (jenisOk.indexOf(j[0]) < 0) return;
+      const b = el('button', 'iks-segb', j[1]); b.type = 'button'; b.setAttribute('aria-pressed', state.kjenis === j[0] ? 'true' : 'false');
+      b.addEventListener('click', function () { if (state.kjenis !== j[0]) { state.kjenis = j[0]; state.knama = ''; draw(); } });
+      seg.append(b);
+    });
+    const selNama = el('select', 'input iks-knama'); selNama.setAttribute('aria-label', 'Pilih nama');
+    const o0 = el('option', '', 'Pilih nama…'); o0.value = ''; selNama.append(o0);
+    orang.forEach(function (o) { const op = el('option', '', o.nama); op.value = o.nama; if (o.nama === state.knama) op.selected = true; selNama.append(op); });
+    selNama.addEventListener('change', function () { state.knama = selNama.value; draw(); });
+    const selThn = el('select', 'input iks-kthn'); selThn.setAttribute('aria-label', 'Pilih tahun');
+    tahun.forEach(function (y) { const op = el('option', '', y); op.value = y; if (y === state.kthn) op.selected = true; selThn.append(op); });
+    selThn.addEventListener('change', function () { state.kthn = selThn.value; draw(); });
+    const kontrol = el('div', 'iks-kctl');
+    kontrol.append(selNama, selThn);
+    c.append(seg, kontrol);
+
+    const o = orang.filter(function (v) { return v.nama === state.knama; })[0];
+    if (!o) {
+      c.append(el('p', 'hint', 'Pilih nama anggota untuk melihat kartu iurannya.'));
+      f.append(c);
+      return f;
+    }
+    const rows = barisKartu(d, state.kjenis, o, state.kthn);
+    const cv = el('canvas', 'iks-kcv'); cv.setAttribute('role', 'img');
+    cv.setAttribute('aria-label', 'Kartu IKS ' + (state.kjenis === 'pensiun' ? 'Pensiun' : 'Sosial') + ' ' + o.nama + ' tahun ' + state.kthn);
+    gambarKartu(cv, state.kjenis, o.nama, state.kthn, rows);
+    const nm = 'Kartu IKS ' + (state.kjenis === 'pensiun' ? 'Pensiun' : 'Sosial') + ' - ' + o.nama.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + ' - ' + state.kthn;
+    const aksi = el('div', 'iks-kact');
+    const bp = el('button', 'btn btn-primary', 'Unduh PDF'); bp.type = 'button';
+    const bj = el('button', 'btn', 'Unduh JPEG'); bj.type = 'button';
+    const jpeg = function (cb) { cv.toBlob(cb, 'image/jpeg', 0.93); };
+    bj.addEventListener('click', function () { jpeg(function (b) { if (b) unduh(b, nm + '.jpg'); }); });
+    bp.addEventListener('click', function () {
+      jpeg(function (b) {
+        if (!b) return;
+        b.arrayBuffer().then(function (ab) { unduh(buatPdf(new Uint8Array(ab), cv.width, cv.height), nm + '.pdf'); });
+      });
+    });
+    aksi.append(bp, bj);
+    const bungkus = el('div', 'iks-kwrap'); bungkus.append(cv);
+    c.append(bungkus, aksi, el('p', 'hint iks-kcat', 'Kolom Tanggal dan Paraf dikosongkan untuk diisi tangan. Data mengikuti Laporan IKS terbaru.'));
+    f.append(c);
+    return f;
+  }
+
   let data = null;
   function draw() {
     const d = data;
@@ -286,7 +480,7 @@
     desc.replaceChildren(el('div', '', 'Iuran Kesetiakawanan Sosial dan Pensiun.'), stamp);
 
     const tabs = el('div', 'iks-tabs'); tabs.setAttribute('role', 'tablist');
-    [['sosial', 'Sosial'], ['pensiun', 'Pensiun'], ['rincian', 'Rincian Keuangan']].forEach(function (t) {
+    [['sosial', 'Sosial'], ['pensiun', 'Pensiun'], ['rincian', 'Rincian Keuangan'], ['kartu', 'Kartu']].forEach(function (t) {
       const b = el('button', 'iks-tab', t[1]); b.type = 'button'; b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', state.tab === t[0] ? 'true' : 'false');
       b.addEventListener('click', function () { if (state.tab !== t[0]) { state.tab = t[0]; state.q = ''; state.reset = true; draw(); } });
@@ -297,7 +491,7 @@
     state.reset = false;
     const frag = document.createDocumentFragment();
     const daftar = pastikanBulan(d);
-    frag.append(tabs, state.tab === 'rincian' ? rincianView(d) : tabelView(d[state.tab], daftar, state.tab === 'pensiun'));
+    frag.append(tabs, state.tab === 'kartu' ? kartuView(d) : state.tab === 'rincian' ? rincianView(d) : tabelView(d[state.tab], daftar, state.tab === 'pensiun'));
     stage.replaceChildren(frag);
     const baru = stage.querySelector('.iks-sheet');
     if (pos && baru) { baru.scrollLeft = pos.l; baru.scrollTop = pos.t; }

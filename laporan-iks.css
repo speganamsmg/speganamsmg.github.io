@@ -95,7 +95,7 @@ select.input { appearance: auto; }
 
 /* ═══ Tablet & desktop ═══ */
 @media (min-width: 641px) {
-  .iks-tabs { max-width: 28rem; }
+  .iks-tabs { max-width: 34rem; }
   .iks-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .iks-kpis .kpi.saldo { grid-column: auto; }
   .iks-sheet { max-height: 72vh; max-height: 72dvh; }
@@ -107,7 +107,7 @@ select.input { appearance: auto; }
   .iks-sheetcard:has(.iks-sheet) { display: grid; grid-template-columns: 17rem minmax(0, 1fr); column-gap: 1.6rem; align-items: start; padding: 1.4rem; }
   .iks-sheetcard:has(.iks-sheet) > .iks-bln, .iks-sheetcard:has(.iks-sheet) > .iks-ring, .iks-sheetcard:has(.iks-sheet) > .iks-q, .iks-sheetcard:has(.iks-sheet) > .hint { grid-column: 1; }
   .iks-sheetcard:has(.iks-sheet) > .iks-sheet { grid-column: 2; grid-row: 1 / span 12; max-height: 76vh; }
-  .iks-tabs { max-width: 30rem; }
+  .iks-tabs { max-width: 36rem; }
   /* Rincian: kas di atas, lalu Per bulan / Sosial / Pensiun berdampingan */
   .iks-rincian { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; align-items: start; }
   .iks-rincian > * { margin: 0; min-width: 0; }
@@ -174,3 +174,16 @@ select.input { appearance: auto; }
 .iks-gab .kpi { min-width: 0; margin: 0; }
 .iks-gab .kpi strong { font-size: clamp(1rem, 4.4vw, 1.25rem); overflow-wrap: anywhere; }
 .iks-gab .kpi span { font-size: 0.72rem; }
+
+/* ── Kartu digital ── */
+.iks-kartu { display: grid; gap: 0.8rem; }
+.iks-seg { display: inline-flex; gap: 0.25rem; padding: 0.25rem; border: 1px solid var(--line); border-radius: 99px; justify-self: start; }
+.iks-segb { border: 0; border-radius: 99px; padding: 0.4rem 1rem; background: transparent; color: var(--muted); font: inherit; font-weight: 700; font-size: 0.88rem; cursor: pointer; }
+.iks-segb[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.iks-segb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.iks-kctl { display: grid; grid-template-columns: 1fr 7rem; gap: 0.6rem; }
+.iks-kwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 0.6rem; }
+.iks-kcv { width: 100%; min-width: 34rem; height: auto; display: block; border: 1px solid var(--line); border-radius: 0.6rem; background: #fff; box-shadow: var(--shadow-sm, 0 6px 18px -8px rgba(0,0,0,0.25)); }
+.iks-kact { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.iks-kact .btn { flex: 1 1 8rem; }
+.iks-kcat { margin: 0; }
