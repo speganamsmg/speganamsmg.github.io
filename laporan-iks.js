@@ -7,8 +7,7 @@
   const KEY = 'laporan';
   const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const BLN_PENUH = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  const state = { tab: 'sosial', q: '', bln: '', reset: false, hanya: false, kjenis: 'sosial', knama: '', kthn: '' };
-  const IURAN_WAJIB = { sosial: 40000, pensiun: 0 };   // nominal iuran wajib per bulan di kartu (pensiun sukarela: dikosongkan)
+  const state = { tab: 'sosial', q: '', bln: '', reset: false, hanya: false };
   let last = '';
   let timer = 0;
 
@@ -165,6 +164,10 @@
         if (k.teks) tk.append(el('span', 'iks-ket', k.teks));
         if (k.kurang > 0) tk.append(el('span', 'iks-pil kurang', 'Kurang ' + rp(k.kurang)));
         tr.append(el('th', 'c-nama', o.nama), td, tk);
+        tr.classList.add('klik'); tr.tabIndex = 0; tr.setAttribute('role', 'button');
+        tr.setAttribute('aria-label', 'Lihat kartu iuran ' + o.nama);
+        tr.addEventListener('click', function () { bukaKartu(opsional ? 'pensiun' : 'sosial', o.nama); });
+        tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bukaKartu(opsional ? 'pensiun' : 'sosial', o.nama); } });
         body.append(tr);
       });
       if (!n) {
@@ -179,6 +182,7 @@
     box.append(t);
     q.addEventListener('input', function () { state.q = q.value; gambarBaris(); });
     c.append(q);
+    c.append(el('p', 'hint iks-ktip', 'Ketuk nama untuk melihat kartu iuran.'));
     if (hanyaBox) c.append(hanyaBox);
     c.append(box);
     gambarBaris();
@@ -274,30 +278,38 @@
     return f;
   }
 
-  // ── Kartu digital: kartu iuran satu orang per tahun, bisa diunduh sebagai PDF atau JPEG ──
-  // Digambar di kanvas supaya pratinjau dan hasil unduhan sama persis. Ukuran logis 840 × 603, dikali 2 saat disimpan.
-  const KARTU = { w: 840, h: 603, skala: 2 };
-  const KOLOM = [['No', 42], ['Bulan', 124], ['Tanggal', 104], ['Iuran\nWajib', 104], ['Kejadian', 196], ['Jumlah', 104], ['Paraf', 118]];
+  // ── Kartu iuran per orang: ketuk nama di tab Sosial atau Pensiun. Layar berupa tabel HTML responsif; unduhan PDF/JPEG digambar di kanvas. ──
+  const KARTU = { w: 840, h: 696, skala: 2 };
+  const LOGO_URL = 'assets/logo-disc.png';
+  let logoImg = null;
+  function muatLogo() {
+    if (logoImg) return logoImg.p;
+    const im = new Image();
+    logoImg = { im: im, p: new Promise(function (ok) { im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = LOGO_URL; }) };
+    return logoImg.p;
+  }
 
-  // Isi 12 baris kartu dari data satu orang. Bulan yang belum tiba, belum ada di sheet, atau sesudah pensiun dikosongkan.
+  // Isi 12 baris kartu. st: 'ok' (tercatat), 'bad' (belum bayar; hanya iuran sosial) atau '' (belum tiba / di luar data / sudah pensiun).
   function barisKartu(d, jenis, o, thn) {
     const x = d[jenis];
     const ops = jenis === 'pensiun';
     const rows = [];
     for (let m = 1; m <= 12; m++) {
       const key = thn + '-' + (m < 10 ? '0' : '') + m;
-      const r = { bulan: BLN_PENUH[m - 1], iuran: '', kej: '', jml: '' };
+      const r = { bulan: BLN_PENUH[m - 1], jml: '', kej: '', st: '' };
       const i = x.bulan.indexOf(key);
       if (i >= 0 && key <= d.bulan_ini) {
         const v = o.bayar[i] || 0;
         const rd = (o.rapel && o.rapel[i]) || '';
+        const lunasDi = !!(o.lunas && o.lunas[i] && o.lunas[i].length);
         const pensiun = !!(o.pensiun && key >= o.pensiun && !(v > 0 || rd));
         if (!pensiun) {
           const k = ketBulan(x, o, i, key, v, rd, ops);
-          r.iuran = IURAN_WAJIB[jenis] > 0 ? rp(IURAN_WAJIB[jenis]) : '';
+          const bayar = v > 0 || !!rd || lunasDi;
+          r.st = bayar ? 'ok' : (ops ? '' : 'bad');
+          r.jml = r.st ? (v > 0 ? rp(v) : '–') : '';
           r.kej = ops && k.teks === 'Belum Nitip' ? '' : k.teks;
           if (k.kurang > 0) r.kej += (r.kej ? ' · ' : '') + 'Kurang ' + rp(k.kurang);
-          r.jml = v > 0 ? rp(v) : '';
         }
       }
       rows.push(r);
@@ -305,69 +317,99 @@
     return rows;
   }
 
-  function gambarKartu(canvas, jenis, nama, thn, rows) {
+  function inisialJudul(jenis) { return 'Kartu IKS ' + (jenis === 'pensiun' ? 'Pensiun' : 'Sosial'); }
+
+  // Kanvas untuk PDF/JPEG: versi terang (hemat tinta, jelas saat dicetak).
+  function gambarKartu(canvas, jenis, nama, thn, rows, stamp, logo) {
     const S = KARTU.skala, W = KARTU.w, H = KARTU.h;
     canvas.width = W * S; canvas.height = H * S;
     const c = canvas.getContext('2d');
     c.scale(S, S);
-    const FONT = 'Arial, Helvetica, sans-serif';
+    const FONT = '"Plus Jakarta Sans", Arial, Helvetica, sans-serif';
+    const INK = '#121a33', MUTED = '#5a6683', LINE = '#d5dbe9';
+    const rr = function (x, y, w, h, r) { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); };
     c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
-    c.strokeStyle = '#000'; c.fillStyle = '#000'; c.lineWidth = 1;
-    c.strokeRect(6.5, 6.5, W - 13, H - 13);
+    // kepala bernuansa emas lembut
+    c.save(); rr(8, 8, W - 16, H - 16, 26); c.clip();
+    const g = c.createRadialGradient(W, 0, 10, W, 0, 400);
+    g.addColorStop(0, 'rgba(245,168,0,0.26)'); g.addColorStop(1, 'rgba(245,168,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.restore();
+    c.strokeStyle = LINE; c.lineWidth = 1.5; rr(8, 8, W - 16, H - 16, 26); c.stroke();
 
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = 'bold 20px ' + FONT; c.fillText('IKATAN KESETIAKAWANAN SOSIAL', W / 2, 44);
-    c.font = 'bold 16px ' + FONT; c.fillText('SMP NEGERI 36 SEMARANG', W / 2, 68);
-    c.fillText('KARTU IKS ' + (jenis === 'pensiun' ? 'PENSIUN' : 'SOSIAL'), W / 2, 90);
+    // logo + organisasi
+    if (logo) {
+      c.save(); c.beginPath(); c.arc(60, 56, 24, 0, Math.PI * 2); c.closePath(); c.clip();
+      c.fillStyle = '#fff'; c.fillRect(36, 32, 48, 48); c.drawImage(logo, 36, 32, 48, 48); c.restore();
+      c.strokeStyle = LINE; c.lineWidth = 1; c.beginPath(); c.arc(60, 56, 24, 0, Math.PI * 2); c.stroke();
+    }
+    c.textBaseline = 'middle'; c.textAlign = 'left';
+    c.fillStyle = MUTED; c.font = '800 11px ' + FONT;
+    if ('letterSpacing' in c) c.letterSpacing = '1.4px';
+    c.fillText('IKATAN KESETIAKAWANAN SOSIAL', 96, 47);
+    if ('letterSpacing' in c) c.letterSpacing = '0px';
+    c.fillStyle = INK; c.font = '800 17px ' + FONT; c.fillText('SMP Negeri 36 Semarang', 96, 68);
 
-    // Nama dan tahun, bergaris bawah seperti kartu cetak.
-    c.textAlign = 'left'; c.font = '14px ' + FONT;
-    const baris = function (y, label, isi) {
-      c.font = '14px ' + FONT; c.fillText(label, 26, y);
-      c.fillText(':', 94, y);
-      c.beginPath(); c.moveTo(108, y + 11.5); c.lineTo(W - 26, y + 11.5); c.stroke();
-      c.font = 'bold 15px ' + FONT; c.fillText(isi, 114, y - 1);
-    };
-    baris(128, 'Nama', nama);
-    baris(154, 'Tahun', String(thn));
+    // nama dan jenis kartu
+    c.fillStyle = INK; c.font = '800 30px ' + FONT;
+    let fs = 30; while (c.measureText(nama).width > W - 80 && fs > 16) { fs -= 1; c.font = '800 ' + fs + 'px ' + FONT; }
+    c.fillText(nama, 36, 116);
+    c.fillStyle = MUTED; c.font = '800 15px ' + FONT; c.fillText(inisialJudul(jenis) + ' · ' + thn, 36, 144);
 
-    // Tabel
-    const x0 = 24, y0 = 178, hh = 42, rh = 29;
-    const tw = KOLOM.reduce(function (a, k) { return a + k[1]; }, 0);
-    const xs = [x0];
-    KOLOM.forEach(function (k) { xs.push(xs[xs.length - 1] + k[1]); });
+    // tabel
+    const KOL = [['Bulan', 150], ['Jumlah', 124], ['Keterangan', 332], ['Verifikasi', 170]];
+    const x0 = 32, y0 = 170, hh = 36, rh = 36;
+    const tw = KOL.reduce(function (a, k) { return a + k[1]; }, 0);
+    const xs = [x0]; KOL.forEach(function (k) { xs.push(xs[xs.length - 1] + k[1]); });
     const yb = y0 + hh + rh * 12;
-    c.lineWidth = 1;
-    c.strokeRect(x0 + 0.5, y0 + 0.5, tw, yb - y0);
+    c.save(); rr(x0, y0, tw, yb - y0, 16); c.clip();
+    c.fillStyle = '#eef1f8'; c.fillRect(x0, y0, tw, hh);
+    rows.forEach(function (r, n) {
+      const y = y0 + hh + rh * n;
+      c.fillStyle = r.st === 'ok' ? '#e3f4ea' : r.st === 'bad' ? '#fbe6e3' : '#ffffff';
+      c.fillRect(x0, y, tw, rh);
+    });
+    c.strokeStyle = LINE; c.lineWidth = 1;
+    for (let n = 0; n <= 12; n++) { const y = y0 + hh + rh * n + 0.5; c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + tw, y); c.stroke(); }
     xs.slice(1, -1).forEach(function (x) { c.beginPath(); c.moveTo(x + 0.5, y0); c.lineTo(x + 0.5, yb); c.stroke(); });
-    c.beginPath(); c.moveTo(x0, y0 + hh + 0.5); c.lineTo(x0 + tw, y0 + hh + 0.5); c.stroke();
-    for (let r = 1; r < 12; r++) { const y = y0 + hh + rh * r + 0.5; c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + tw, y); c.stroke(); }
+    c.restore();
+    c.strokeStyle = LINE; c.lineWidth = 1; rr(x0 + 0.5, y0 + 0.5, tw, yb - y0, 16); c.stroke();
 
-    c.textAlign = 'center'; c.font = 'bold 12.5px ' + FONT;
-    KOLOM.forEach(function (k, j) {
-      const cx = (xs[j] + xs[j + 1]) / 2, ls = k[0].split('\n');
-      ls.forEach(function (t, n) { c.fillText(t, cx, y0 + hh / 2 + (n - (ls.length - 1) / 2) * 15); });
+    c.fillStyle = MUTED; c.font = '800 10.5px ' + FONT;
+    KOL.forEach(function (k, j) {
+      c.textAlign = j === 1 ? 'right' : j === 3 ? 'center' : 'left';
+      const tx = j === 1 ? xs[j + 1] - 14 : j === 3 ? (xs[j] + xs[j + 1]) / 2 : xs[j] + 14;
+      if ('letterSpacing' in c) c.letterSpacing = '0.9px';
+      c.fillText(k[0].toUpperCase(), tx, y0 + hh / 2 + 0.5);
+      if ('letterSpacing' in c) c.letterSpacing = '0px';
     });
 
-    // Teks yang kepanjangan dikecilkan, lalu dipotong dengan "…".
-    const muat = function (t, lebar, px) {
-      let f = px;
-      c.font = f + 'px ' + FONT;
-      while (c.measureText(t).width > lebar && f > 9) { f -= 0.5; c.font = f + 'px ' + FONT; }
+    const muat = function (t, lebar, px, bobot) {
+      let f = px; c.font = bobot + ' ' + f + 'px ' + FONT;
+      while (c.measureText(t).width > lebar && f > 9) { f -= 0.5; c.font = bobot + ' ' + f + 'px ' + FONT; }
       if (c.measureText(t).width > lebar) { while (t.length > 1 && c.measureText(t + '…').width > lebar) t = t.slice(0, -1); t += '…'; }
       return t;
     };
     rows.forEach(function (r, n) {
       const cy = y0 + hh + rh * n + rh / 2 + 0.5;
-      c.fillStyle = '#000';
-      c.textAlign = 'center'; c.font = '12.5px ' + FONT; c.fillText(String(n + 1), (xs[0] + xs[1]) / 2, cy);
-      c.textAlign = 'left'; c.font = '12.5px ' + FONT; c.fillText(r.bulan, xs[1] + 9, cy);
-      c.textAlign = 'right';
-      if (r.iuran) { c.font = '12.5px ' + FONT; c.fillText(r.iuran, xs[4] - 9, cy); }
-      if (r.jml) { c.font = 'bold 12.5px ' + FONT; c.fillText(r.jml, xs[6] - 9, cy); }
-      c.textAlign = 'left';
-      if (r.kej) c.fillText(muat(r.kej, KOLOM[4][1] - 14, 12), xs[4] + 7, cy);
+      c.textAlign = 'left'; c.fillStyle = INK; c.font = '800 13.5px ' + FONT; c.fillText(r.bulan, xs[0] + 14, cy);
+      if (r.jml) { c.textAlign = 'right'; c.fillStyle = r.jml === '–' ? MUTED : INK; c.font = '800 13.5px ' + FONT; c.fillText(r.jml, xs[2] - 14, cy); }
+      if (r.kej) {
+        c.textAlign = 'left';
+        c.fillStyle = r.st === 'bad' ? '#c62d24' : MUTED;
+        c.fillText(muat(r.kej, KOL[2][1] - 28, 12.5, r.st === 'bad' ? '800' : '600'), xs[2] + 14, cy);
+      }
+      if (r.st === 'ok') {
+        const t = 'Tercatat di Sistem';
+        c.font = '800 11px ' + FONT;
+        const pw = c.measureText(t).width + 24, px = (xs[3] + xs[4]) / 2 - pw / 2;
+        c.fillStyle = '#cdeedb'; rr(px, cy - 11, pw, 22, 11); c.fill();
+        c.fillStyle = '#17794a'; c.textAlign = 'center'; c.fillText(t, px + pw / 2, cy + 0.5);
+      }
     });
+    c.textAlign = 'left'; c.fillStyle = MUTED; c.font = '600 11px ' + FONT;
+    c.fillText('Data mengikuti Laporan IKS', 36, H - 32);
+    c.textAlign = 'right'; c.fillText(stamp, W - 36, H - 32);
   }
 
   // PDF satu halaman berisi gambar JPEG kartu (tanpa pustaka luar). Ukuran halaman 21 cm lebar, tinggi mengikuti kartu.
@@ -403,66 +445,97 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
 
-  function kartuView(d) {
-    const f = document.createDocumentFragment();
-    const c = el('section', 'card dsec iks-kartu');
-    const jenisOk = ['sosial', 'pensiun'].filter(function (j) { return d[j].ok && d[j].orang.length; });
-    if (!jenisOk.length) { f.append(note('Data belum tersedia', 'Daftar anggota belum diisi.')); return f; }
-    if (jenisOk.indexOf(state.kjenis) < 0) state.kjenis = jenisOk[0];
-    const x = d[state.kjenis];
+  // Kartu di layar: kepala + tabel HTML. Tema mengikuti situs; bulan tercatat hijau, belum bayar merah, selain itu polos.
+  function bukaKartu(jenis, namaOrang) {
+    const d = data;
+    if (!d) return;
+    const x = d[jenis];
+    const o = x.orang.filter(function (v) { return v.nama === namaOrang; })[0];
+    if (!o) return;
     const tahun = [];
     x.bulan.forEach(function (b) { const y = b.slice(0, 4); if (b <= d.bulan_ini && tahun.indexOf(y) < 0) tahun.push(y); });
     if (!tahun.length) tahun.push(d.bulan_ini.slice(0, 4));
-    if (tahun.indexOf(state.kthn) < 0) state.kthn = tahun.indexOf(d.bulan_ini.slice(0, 4)) >= 0 ? d.bulan_ini.slice(0, 4) : tahun[tahun.length - 1];
-    const orang = x.orang.slice();
-    if (!orang.some(function (o) { return o.nama === state.knama; })) state.knama = '';
+    let thn = tahun.indexOf(d.bulan_ini.slice(0, 4)) >= 0 ? d.bulan_ini.slice(0, 4) : tahun[tahun.length - 1];
+    const stamp = 'Diperbarui ' + d.diperbarui.slice(8, 10) + '/' + d.diperbarui.slice(5, 7) + ' ' + d.diperbarui.slice(11, 16);
 
-    // Pilihan jenis, nama, tahun
-    const seg = el('div', 'iks-seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'Jenis kartu');
-    [['sosial', 'Sosial'], ['pensiun', 'Pensiun']].forEach(function (j) {
-      if (jenisOk.indexOf(j[0]) < 0) return;
-      const b = el('button', 'iks-segb', j[1]); b.type = 'button'; b.setAttribute('aria-pressed', state.kjenis === j[0] ? 'true' : 'false');
-      b.addEventListener('click', function () { if (state.kjenis !== j[0]) { state.kjenis = j[0]; state.knama = ''; draw(); } });
-      seg.append(b);
-    });
-    const selNama = el('select', 'input iks-knama'); selNama.setAttribute('aria-label', 'Pilih nama');
-    const o0 = el('option', '', 'Pilih nama…'); o0.value = ''; selNama.append(o0);
-    orang.forEach(function (o) { const op = el('option', '', o.nama); op.value = o.nama; if (o.nama === state.knama) op.selected = true; selNama.append(op); });
-    selNama.addEventListener('change', function () { state.knama = selNama.value; draw(); });
-    const selThn = el('select', 'input iks-kthn'); selThn.setAttribute('aria-label', 'Pilih tahun');
-    tahun.forEach(function (y) { const op = el('option', '', y); op.value = y; if (y === state.kthn) op.selected = true; selThn.append(op); });
-    selThn.addEventListener('change', function () { state.kthn = selThn.value; draw(); });
-    const kontrol = el('div', 'iks-kctl');
-    kontrol.append(selNama, selThn);
-    c.append(seg, kontrol);
+    const dlg = document.createElement('dialog');
+    dlg.className = 'iks-kdlg';
+    dlg.setAttribute('aria-label', inisialJudul(jenis) + ' ' + o.nama);
+    const box = el('div', 'iks-kbox');
+    dlg.append(box);
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
 
-    const o = orang.filter(function (v) { return v.nama === state.knama; })[0];
-    if (!o) {
-      c.append(el('p', 'hint', 'Pilih nama anggota untuk melihat kartu iurannya.'));
-      f.append(c);
-      return f;
-    }
-    const rows = barisKartu(d, state.kjenis, o, state.kthn);
-    const cv = el('canvas', 'iks-kcv'); cv.setAttribute('role', 'img');
-    cv.setAttribute('aria-label', 'Kartu IKS ' + (state.kjenis === 'pensiun' ? 'Pensiun' : 'Sosial') + ' ' + o.nama + ' tahun ' + state.kthn);
-    gambarKartu(cv, state.kjenis, o.nama, state.kthn, rows);
-    const nm = 'Kartu IKS ' + (state.kjenis === 'pensiun' ? 'Pensiun' : 'Sosial') + ' - ' + o.nama.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + ' - ' + state.kthn;
-    const aksi = el('div', 'iks-kact');
-    const bp = el('button', 'btn btn-primary', 'Unduh PDF'); bp.type = 'button';
-    const bj = el('button', 'btn', 'Unduh JPEG'); bj.type = 'button';
-    const jpeg = function (cb) { cv.toBlob(cb, 'image/jpeg', 0.93); };
-    bj.addEventListener('click', function () { jpeg(function (b) { if (b) unduh(b, nm + '.jpg'); }); });
-    bp.addEventListener('click', function () {
-      jpeg(function (b) {
-        if (!b) return;
-        b.arrayBuffer().then(function (ab) { unduh(buatPdf(new Uint8Array(ab), cv.width, cv.height), nm + '.pdf'); });
+    function gambar() {
+      const rows = barisKartu(d, jenis, o, thn);
+      const top = el('div', 'iks-ktop');
+      const chips = el('div', 'iks-kchips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Tahun');
+      tahun.forEach(function (y) {
+        const b = el('button', 'iks-kchip', y); b.type = 'button'; b.setAttribute('aria-pressed', y === thn ? 'true' : 'false');
+        b.addEventListener('click', function () { thn = y; gambar(); });
+        chips.append(b);
       });
-    });
-    aksi.append(bp, bj);
-    const bungkus = el('div', 'iks-kwrap'); bungkus.append(cv);
-    c.append(bungkus, aksi, el('p', 'hint iks-kcat', 'Kolom Tanggal dan Paraf dikosongkan untuk diisi tangan. Data mengikuti Laporan IKS terbaru.'));
-    f.append(c);
-    return f;
+      const tutup = el('button', 'iks-kx'); tutup.type = 'button'; tutup.setAttribute('aria-label', 'Tutup'); tutup.textContent = '✕';
+      tutup.addEventListener('click', function () { dlg.close(); });
+      top.append(chips, tutup);
+
+      const card = el('div', 'iks-kcard');
+      const head = el('div', 'iks-khead');
+      const org = el('div', 'iks-korg');
+      const img = el('img'); img.src = LOGO_URL; img.alt = ''; img.width = 40; img.height = 40;
+      const ot = el('div'); ot.append(el('small', '', 'Ikatan Kesetiakawanan Sosial'), el('b', '', 'SMP Negeri 36 Semarang'));
+      org.append(img, ot);
+      head.append(org, el('h2', 'iks-knm', o.nama), el('p', 'iks-kjn', inisialJudul(jenis) + ' · ' + thn));
+
+      const wrap = el('div', 'iks-ktw');
+      const t = el('table', 'iks-ktbl');
+      const hd = el('thead'); const hr = el('tr');
+      [['Bulan', ''], ['Jumlah', 'jr'], ['Keterangan', ''], ['Verifikasi', 'vr']].forEach(function (h) { hr.append(el('th', h[1], h[0])); });
+      hd.append(hr);
+      const tb = el('tbody');
+      rows.forEach(function (r) {
+        const tr = el('tr', r.st);
+        tr.append(el('td', 'b', r.bulan), el('td', 'j' + (r.jml === '–' ? ' nol' : ''), r.jml), el('td', 'k', r.kej));
+        const tv = el('td', 'v');
+        if (r.st === 'ok') {
+          const pil = el('span', 'iks-kpil'); pil.title = 'Tercatat di Sistem';
+          pil.append(el('i', '', '✓'), el('em', '', 'Tercatat di Sistem'));
+          tv.append(pil);
+        }
+        tr.append(tv);
+        tb.append(tr);
+      });
+      t.append(hd, tb); wrap.append(t);
+      const key = el('p', 'iks-kkey', '✓ = Tercatat di Sistem');
+      const foot = el('div', 'iks-kfoot'); foot.append(el('span', '', 'Data mengikuti Laporan IKS'), el('span', '', stamp));
+      card.append(head, wrap, key, foot);
+
+      const aksi = el('div', 'iks-kact');
+      const nm = inisialJudul(jenis) + ' - ' + o.nama.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() + ' - ' + thn;
+      const bp = el('button', 'btn btn-primary', 'Unduh PDF'); bp.type = 'button';
+      const bj = el('button', 'btn', 'Unduh JPEG'); bj.type = 'button';
+      const buatKanvas = function () {
+        return Promise.all([muatLogo(), document.fonts && document.fonts.ready ? document.fonts.ready : null]).then(function (r) {
+          const cv = document.createElement('canvas');
+          gambarKartu(cv, jenis, o.nama, thn, rows, stamp, r[0]);
+          return new Promise(function (ok) { cv.toBlob(function (b) { ok({ blob: b, w: cv.width, h: cv.height }); }, 'image/jpeg', 0.93); });
+        });
+      };
+      bj.addEventListener('click', function () { buatKanvas().then(function (k) { if (k.blob) unduh(k.blob, nm + '.jpg'); }); });
+      bp.addEventListener('click', function () {
+        buatKanvas().then(function (k) {
+          if (!k.blob) return;
+          return k.blob.arrayBuffer().then(function (ab) { unduh(buatPdf(new Uint8Array(ab), k.w, k.h), nm + '.pdf'); });
+        });
+      });
+      aksi.append(bp, bj);
+      box.replaceChildren(top, card, aksi);
+    }
+    gambar();
+    document.body.append(dlg);
+    dlg.showModal();
+    const first = dlg.querySelector('.iks-kchip[aria-pressed="true"]');
+    if (first) first.focus();
   }
 
   let data = null;
@@ -480,7 +553,7 @@
     desc.replaceChildren(el('div', '', 'Iuran Kesetiakawanan Sosial dan Pensiun.'), stamp);
 
     const tabs = el('div', 'iks-tabs'); tabs.setAttribute('role', 'tablist');
-    [['sosial', 'Sosial'], ['pensiun', 'Pensiun'], ['rincian', 'Rincian Keuangan'], ['kartu', 'Kartu']].forEach(function (t) {
+    [['sosial', 'Sosial'], ['pensiun', 'Pensiun'], ['rincian', 'Rincian Keuangan']].forEach(function (t) {
       const b = el('button', 'iks-tab', t[1]); b.type = 'button'; b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', state.tab === t[0] ? 'true' : 'false');
       b.addEventListener('click', function () { if (state.tab !== t[0]) { state.tab = t[0]; state.q = ''; state.reset = true; draw(); } });
@@ -491,7 +564,7 @@
     state.reset = false;
     const frag = document.createDocumentFragment();
     const daftar = pastikanBulan(d);
-    frag.append(tabs, state.tab === 'kartu' ? kartuView(d) : state.tab === 'rincian' ? rincianView(d) : tabelView(d[state.tab], daftar, state.tab === 'pensiun'));
+    frag.append(tabs, state.tab === 'rincian' ? rincianView(d) : tabelView(d[state.tab], daftar, state.tab === 'pensiun'));
     stage.replaceChildren(frag);
     const baru = stage.querySelector('.iks-sheet');
     if (pos && baru) { baru.scrollLeft = pos.l; baru.scrollTop = pos.t; }
