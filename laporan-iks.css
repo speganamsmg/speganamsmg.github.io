@@ -177,6 +177,8 @@ select.input { appearance: auto; }
 .iks-gab .kpi span { font-size: 0.72rem; }
 
 /* ── Kartu iuran per orang ── */
+.iks-duo { display: grid; gap: 1rem; align-items: start; }
+.iks-duo > .iks-kpage { order: -1; }   /* kartu di atas tabel */
 .iks-kpage { --ok: #16a05a; --ok-bg: color-mix(in srgb, #16a05a 14%, var(--surface)); --bad: #d8392f; --bad-bg: color-mix(in srgb, #d8392f 10%, var(--surface)); }
 :root[data-theme="dark"] .iks-kpage { --ok: #4fd98f; --bad: #ff8a80; --ok-bg: color-mix(in srgb, #4fd98f 15%, var(--surface)); --bad-bg: color-mix(in srgb, #ff8a80 13%, var(--surface)); }
 .iks-kbar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
