@@ -331,12 +331,14 @@
     return logoImg.p;
   }
 
-  // Isi 12 baris kartu. st: 'ok' (tercatat), 'bad' (belum bayar; hanya iuran sosial) atau '' (belum tiba / di luar data / sudah pensiun).
+  // Isi baris kartu (12 bulan, atau mulai bulan pertama data pada tahun pertama). st: 'ok' (tercatat), 'bad' (belum bayar; hanya iuran sosial) atau '' (belum tiba / di luar data / sudah pensiun).
   function barisKartu(d, jenis, o, thn) {
     const x = d[jenis];
     const ops = jenis === 'pensiun';
     const rows = [];
-    for (let m = 1; m <= 12; m++) {
+    // Tahun pertama data (masa kerja pengurus mulai Juli 2026) dimulai dari bulan pertama datanya; tahun berikutnya Januari.
+    const awal = x.bulan.length && x.bulan[0].slice(0, 4) === String(thn) ? (+x.bulan[0].slice(5, 7) || 1) : 1;
+    for (let m = awal; m <= 12; m++) {
       const key = thn + '-' + (m < 10 ? '0' : '') + m;
       const r = { bulan: BLN_PENUH[m - 1], iur: '', jml: '', kej: '', st: '' };
       const i = x.bulan.indexOf(key);
@@ -365,7 +367,8 @@
 
   // Kanvas untuk PDF/JPEG: versi terang (hemat tinta, jelas saat dicetak).
   function gambarKartu(canvas, jenis, nama, thn, rows, stamp, logo) {
-    const S = KARTU.skala, W = KARTU.w, H = KARTU.h;
+    const N = rows.length;
+    const S = KARTU.skala, W = KARTU.w, H = KARTU.h - (12 - N) * 36;
     canvas.width = W * S; canvas.height = H * S;
     const c = canvas.getContext('2d');
     c.scale(S, S);
@@ -405,7 +408,7 @@
     const x0 = 32, y0 = 170, hh = 36, rh = 36;
     const tw = KOL.reduce(function (a, k) { return a + k[1]; }, 0);
     const xs = [x0]; KOL.forEach(function (k) { xs.push(xs[xs.length - 1] + k[1]); });
-    const yb = y0 + hh + rh * 12;
+    const yb = y0 + hh + rh * N;
     c.save(); rr(x0, y0, tw, yb - y0, 16); c.clip();
     c.fillStyle = '#eef1f8'; c.fillRect(x0, y0, tw, hh);
     rows.forEach(function (r, n) {
@@ -414,7 +417,7 @@
       c.fillRect(x0, y, tw, rh);
     });
     c.strokeStyle = LINE; c.lineWidth = 1;
-    for (let n = 0; n <= 12; n++) { const y = y0 + hh + rh * n + 0.5; c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + tw, y); c.stroke(); }
+    for (let n = 0; n <= N; n++) { const y = y0 + hh + rh * n + 0.5; c.beginPath(); c.moveTo(x0, y); c.lineTo(x0 + tw, y); c.stroke(); }
     xs.slice(1, -1).forEach(function (x) { c.beginPath(); c.moveTo(x + 0.5, y0); c.lineTo(x + 0.5, yb); c.stroke(); });
     c.restore();
     c.strokeStyle = LINE; c.lineWidth = 1; rr(x0 + 0.5, y0 + 0.5, tw, yb - y0, 16); c.stroke();

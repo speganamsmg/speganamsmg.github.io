@@ -300,3 +300,12 @@ select.input { appearance: auto; }
 .iks-cbopt:hover, .iks-cbopt.aktif { background: var(--tint); }
 .iks-cbopt.dipilih { font-weight: 800; box-shadow: inset 3px 0 0 var(--ink); }
 .iks-cbnone { color: var(--muted); }
+
+/* ── Kartu selalu terang, juga di tema gelap (sama dengan hasil unduhan; tulisan gelap di latar terang selalu terbaca) ── */
+.iks-kcard {
+  color-scheme: light;
+  --bg: #f3f6fd; --surface: #ffffff; --ink: #121a33; --muted: #5a6683; --line: #dce2ee; --tint: #e8ecf6; --accent: #f5a800;
+  --ok: #16a05a; --bad: #d8392f; --ok-teks: #0d6b3a; --bad-teks: #b3261e;
+  --ok-bg: color-mix(in srgb, #16a05a 14%, #ffffff); --bad-bg: color-mix(in srgb, #d8392f 10%, #ffffff);
+  background: #ffffff; color: #121a33;
+}
