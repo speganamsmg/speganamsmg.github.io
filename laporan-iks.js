@@ -111,24 +111,24 @@
     return { teks: ops ? 'Belum Nitip' : 'Belum Bayar', kurang: 0 };
   }
 
-  // Iuran sebuah bulan = nominal yang dibayar lebih dari 40% anggota (pembayaran rapel/susulan tidak dihitung).
+  // Iuran sebuah bulan = nominal yang dibayar minimal 10 anggota (pembayaran rapel/susulan tidak dihitung).
   // Dua nominal sama-sama lolos: dipilih yang lebih banyak pembayarnya, bila sama banyak yang lebih kecil. Tidak ada yang lolos: kosong (0).
+  const IURAN_MIN = 10;
   function iuranBulan(x, i) {
     x._iur = x._iur || {};
     if (i in x._iur) return x._iur[i];
     const key = x.bulan[i];
-    const hit = {}; let aktif = 0;
+    const hit = {};
     x.orang.forEach(function (o) {
       const v = o.bayar[i] || 0;
       if (o.pensiun && key >= o.pensiun && !(v > 0 || (o.rapel && o.rapel[i]))) return;   // sudah pensiun: bukan anggota bulan itu
-      aktif++;
       const L = o.lunas && o.lunas[i];
       if (v > 0 && !(L && L.length) && !(o.rapel && o.rapel[i]) && !/rapel/i.test((o.ket && o.ket[i]) || '')) hit[v] = (hit[v] || 0) + 1;
     });
     let best = 0, bc = 0;
     Object.keys(hit).forEach(function (k) {
       const n = hit[k], v = +k;
-      if (n / aktif > 0.4 && (n > bc || (n === bc && v < best))) { best = v; bc = n; }
+      if (n >= IURAN_MIN && (n > bc || (n === bc && v < best))) { best = v; bc = n; }
     });
     return (x._iur[i] = best);
   }
@@ -479,9 +479,10 @@
     const stamp = 'Diperbarui ' + d.diperbarui.slice(8, 10) + '/' + d.diperbarui.slice(5, 7) + ' ' + d.diperbarui.slice(11, 16);
 
     const c = el('section', 'card dsec iks-kpage');
+    c.append(el('h2', 'iks-kjudul', 'Cek Kartu Iuran'), el('p', 'hint iks-ksub', 'Pilih nama untuk melihat riwayat pembayaran iuran.'));
     const bar = el('div', 'iks-kbar');
     const sel = el('select', 'input iks-knama'); sel.setAttribute('aria-label', 'Pilih nama anggota');
-    const ph = el('option', '', 'Pilih nama…'); ph.value = ''; sel.append(ph);
+    const ph = el('option', '', 'Pilih nama anggota…'); ph.value = ''; sel.append(ph);
     x.orang.forEach(function (o, k) { const op = el('option', '', o.nama); op.value = String(k); sel.append(op); });
     const idx0 = x.orang.findIndex(function (o) { return o.nama === state.nama[jenis]; });
     sel.value = idx0 >= 0 ? String(idx0) : '';
@@ -499,7 +500,7 @@
       });
       const o = sel.value === '' ? null : x.orang[+sel.value];
       state.nama[jenis] = o ? o.nama : '';
-      if (!o) { holder.replaceChildren(el('p', 'hint iks-kkosong', 'Pilih nama untuk melihat kartu iuran.')); return; }
+      if (!o) { holder.replaceChildren(el('p', 'hint iks-kkosong', 'Kartu akan tampil di sini setelah kamu memilih nama.')); return; }
       const thn = state.thn;
       const rows = barisKartu(d, jenis, o, thn);
 
