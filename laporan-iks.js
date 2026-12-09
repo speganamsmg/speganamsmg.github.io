@@ -7,7 +7,7 @@
   const KEY = 'laporan';
   const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const BLN_PENUH = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  const state = { tab: 'sosial', q: '', bln: '', reset: false, hanya: false };
+  const state = { tab: 'sosial', q: '', bln: '', reset: false, hanya: false, nama: { sosial: '', pensiun: '' }, thn: '' };
   let last = '';
   let timer = 0;
 
@@ -111,89 +111,34 @@
     return { teks: ops ? 'Belum Nitip' : 'Belum Bayar', kurang: 0 };
   }
 
-  // Tabel iuran satu bulan: NAMA | IURAN | KET. Yang belum membayar diberi warna merah muda.
-  // opsional = iuran sukarela (Pensiun): yang tidak membayar tidak diberi warna merah dan tidak disebut "belum".
-  function tabel(x, daftar, opsional) {
-    const c = el('section', 'card dsec iks-sheetcard');
-    c.append(pilihBulan(daftar));
-    const i = x.bulan.indexOf(state.bln);
-    if (i < 0) { c.append(el('p', 'hint', 'Bulan ini belum ada di sheet iuran.')); return c; }
-    // Rapel: bulan yang dilunasi lewat pembayaran di bulan lain (keterangan "Rapel Sep 26, Okt 26") dihitung sudah membayar.
-    const rapelDi = function (o) { return (o.rapel && o.rapel[i]) || ''; };
-    const ketBaris = function (o, v, rd, ops) { return ketBulan(x, o, i, state.bln, v, rd, ops); };
-    // Sudah pensiun (tercatat di PENSIUN_OUT) dan tidak membayar: tidak dihitung dan tidak disebut "Belum".
-    const pensiunDi = function (o) { return !!(o.pensiun && state.bln >= o.pensiun && !(o.bayar[i] > 0 || rapelDi(o))); };
-    const nAktif = x.orang.filter(function (o) { return !pensiunDi(o); }).length;
-    const nBayar = x.orang.filter(function (o) { return o.bayar[i] > 0 || rapelDi(o); }).length;
-    const nRapel = x.orang.filter(function (o) { return rapelDi(o); }).length;
-    c.append(el('p', 'hint iks-ring', (opsional ? nBayar + ' orang menitip · ' : nBayar + ' dari ' + nAktif + ' sudah membayar · ') + bulanPenuh(state.bln) + (nRapel ? ' · ' + nRapel + ' dibayar susulan' : '')));
-    const q = el('input', 'input iks-q'); q.type = 'search'; q.placeholder = 'Cari nama…'; q.setAttribute('aria-label', 'Cari nama');
-    q.value = state.q;
-    let hanyaBox = null;
-    if (opsional) {
-      hanyaBox = el('label', 'iks-only');
-      const cb = el('input'); cb.type = 'checkbox'; cb.checked = state.hanya;
-      cb.addEventListener('change', function () { state.hanya = cb.checked; gambarBaris(); });
-      hanyaBox.append(cb, el('span', '', 'Tampilkan yang menitip saja'));
-    }
-    const box = el('div', 'iks-sheet'); box.tabIndex = 0; box.setAttribute('role', 'region'); box.setAttribute('aria-label', 'Tabel iuran per anggota');
-    const t = el('table', 'iks-tbl');
-    const hd = el('thead'); const hr = el('tr');
-    hr.append(el('th', 'c-nama', 'Nama'), el('th', 'c-num', 'Iuran'), el('th', 'c-ket', 'Ket'));
-    hd.append(hr); t.append(hd);
-
-    const body = el('tbody');
-    const ft = el('tfoot');
-    const gambarBaris = function () {
-      body.replaceChildren(); ft.replaceChildren();
-      const s = state.q.trim().toLowerCase();
-      let n = 0, jml = 0;
-      x.orang.forEach(function (o) {
-        if (s && o.nama.toLowerCase().indexOf(s) < 0) return;
-        if (pensiunDi(o)) return;   // sudah pensiun: tidak tampil lagi mulai bulan sesudah pencairan
-        const v = o.bayar[i];
-        const rd = rapelDi(o);
-        if (opsional && state.hanya && !(v > 0 || rd)) return;
-        n++;
-        jml += v;
-        const k = ketBaris(o, v, rd, opsional);
-        const tr = el('tr', rd ? 'rapel' : (v > 0 ? (opsional ? 'menitip' : '') : (opsional ? 'opsional' : 'belum')));
-        const td = el('td', 'c-num' + (v > 0 ? '' : ' kosong'));
-        td.append(el('span', 'iks-v', v > 0 ? rp(v) : '–'));
-        const tk = el('td', 'c-ket');
-        if (k.teks) tk.append(el('span', 'iks-ket', k.teks));
-        if (k.kurang > 0) tk.append(el('span', 'iks-pil kurang', 'Kurang ' + rp(k.kurang)));
-        tr.append(el('th', 'c-nama', o.nama), td, tk);
-        tr.classList.add('klik'); tr.tabIndex = 0; tr.setAttribute('role', 'button');
-        tr.setAttribute('aria-label', 'Lihat kartu iuran ' + o.nama);
-        tr.addEventListener('click', function () { bukaKartu(opsional ? 'pensiun' : 'sosial', o.nama); });
-        tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bukaKartu(opsional ? 'pensiun' : 'sosial', o.nama); } });
-        body.append(tr);
-      });
-      if (!n) {
-        const tr = el('tr'); const td = el('td', 'iks-none', 'Nama tidak ditemukan.'); td.colSpan = 3; tr.append(td); body.append(tr);
-        return;
-      }
-      const fr = el('tr');
-      fr.append(el('th', 'c-nama', s ? 'Jumlah (hasil cari)' : 'Jumlah'), el('td', 'c-num', jml > 0 ? rp(jml) : '–'), el('td', 'c-ket'));
-      ft.append(fr);
-    };
-    t.append(body, ft);
-    box.append(t);
-    q.addEventListener('input', function () { state.q = q.value; gambarBaris(); });
-    c.append(q);
-    c.append(el('p', 'hint iks-ktip', 'Ketuk nama untuk melihat kartu iuran.'));
-    if (hanyaBox) c.append(hanyaBox);
-    c.append(box);
-    gambarBaris();
-    return c;
+  // Iuran sebuah bulan = nominal yang dibayar lebih dari 40% anggota (pembayaran rapel/susulan tidak dihitung).
+  // Dua nominal sama-sama lolos: dipilih yang lebih banyak pembayarnya, bila sama banyak yang lebih kecil. Tidak ada yang lolos: kosong (0).
+  function iuranBulan(x, i) {
+    x._iur = x._iur || {};
+    if (i in x._iur) return x._iur[i];
+    const key = x.bulan[i];
+    const hit = {}; let aktif = 0;
+    x.orang.forEach(function (o) {
+      const v = o.bayar[i] || 0;
+      if (o.pensiun && key >= o.pensiun && !(v > 0 || (o.rapel && o.rapel[i]))) return;   // sudah pensiun: bukan anggota bulan itu
+      aktif++;
+      const L = o.lunas && o.lunas[i];
+      if (v > 0 && !(L && L.length) && !(o.rapel && o.rapel[i]) && !/rapel/i.test((o.ket && o.ket[i]) || '')) hit[v] = (hit[v] || 0) + 1;
+    });
+    let best = 0, bc = 0;
+    Object.keys(hit).forEach(function (k) {
+      const n = hit[k], v = +k;
+      if (n / aktif > 0.4 && (n > bc || (n === bc && v < best))) { best = v; bc = n; }
+    });
+    return (x._iur[i] = best);
   }
 
+  // Tab Sosial dan Pensiun: pilih nama lewat dropdown, kartu orang itu langsung tampil.
   function tabelView(x, daftar, opsional) {
     const f = document.createDocumentFragment();
     if (!x.ok) { f.append(note('Data belum tersedia', x.pesan)); return f; }
     if (!x.bulan.length || !x.orang.length) { f.append(note('Belum ada data iuran', 'Daftar anggota atau judul bulan belum diisi.')); return f; }
-    f.append(tabel(x, daftar, opsional));
+    f.append(kartuView(data, opsional ? 'pensiun' : 'sosial'));
     return f;
   }
 
@@ -296,7 +241,7 @@
     const rows = [];
     for (let m = 1; m <= 12; m++) {
       const key = thn + '-' + (m < 10 ? '0' : '') + m;
-      const r = { bulan: BLN_PENUH[m - 1], jml: '', kej: '', st: '' };
+      const r = { bulan: BLN_PENUH[m - 1], iur: '', jml: '', kej: '', st: '' };
       const i = x.bulan.indexOf(key);
       if (i >= 0 && key <= d.bulan_ini) {
         const v = o.bayar[i] || 0;
@@ -304,6 +249,8 @@
         const lunasDi = !!(o.lunas && o.lunas[i] && o.lunas[i].length);
         const pensiun = !!(o.pensiun && key >= o.pensiun && !(v > 0 || rd));
         if (!pensiun) {
+          const iu = iuranBulan(x, i);
+          r.iur = iu > 0 ? rp(iu) : '';
           const k = ketBulan(x, o, i, key, v, rd, ops);
           const bayar = v > 0 || !!rd || lunasDi;
           r.st = bayar ? 'ok' : (ops ? '' : 'bad');
@@ -357,7 +304,7 @@
     c.fillStyle = MUTED; c.font = '800 15px ' + FONT; c.fillText(inisialJudul(jenis) + ' · ' + thn, 36, 144);
 
     // tabel
-    const KOL = [['Bulan', 150], ['Jumlah', 124], ['Keterangan', 332], ['Verifikasi', 170]];
+    const KOL = [['Bulan', 118], ['Iuran', 104], ['Jumlah', 112], ['Keterangan', 272], ['Verifikasi', 170]];
     const x0 = 32, y0 = 170, hh = 36, rh = 36;
     const tw = KOL.reduce(function (a, k) { return a + k[1]; }, 0);
     const xs = [x0]; KOL.forEach(function (k) { xs.push(xs[xs.length - 1] + k[1]); });
@@ -377,8 +324,8 @@
 
     c.fillStyle = MUTED; c.font = '800 10.5px ' + FONT;
     KOL.forEach(function (k, j) {
-      c.textAlign = j === 1 ? 'right' : j === 3 ? 'center' : 'left';
-      const tx = j === 1 ? xs[j + 1] - 14 : j === 3 ? (xs[j] + xs[j + 1]) / 2 : xs[j] + 14;
+      c.textAlign = (j === 1 || j === 2) ? 'right' : j === 4 ? 'center' : 'left';
+      const tx = (j === 1 || j === 2) ? xs[j + 1] - 14 : j === 4 ? (xs[j] + xs[j + 1]) / 2 : xs[j] + 14;
       if ('letterSpacing' in c) c.letterSpacing = '0.9px';
       c.fillText(k[0].toUpperCase(), tx, y0 + hh / 2 + 0.5);
       if ('letterSpacing' in c) c.letterSpacing = '0px';
@@ -393,16 +340,17 @@
     rows.forEach(function (r, n) {
       const cy = y0 + hh + rh * n + rh / 2 + 0.5;
       c.textAlign = 'left'; c.fillStyle = INK; c.font = '800 13.5px ' + FONT; c.fillText(r.bulan, xs[0] + 14, cy);
-      if (r.jml) { c.textAlign = 'right'; c.fillStyle = r.jml === '–' ? MUTED : INK; c.font = '800 13.5px ' + FONT; c.fillText(r.jml, xs[2] - 14, cy); }
+      if (r.iur) { c.textAlign = 'right'; c.fillStyle = MUTED; c.font = '600 13.5px ' + FONT; c.fillText(r.iur, xs[2] - 14, cy); }
+      if (r.jml) { c.textAlign = 'right'; c.fillStyle = r.jml === '–' ? MUTED : INK; c.font = '800 13.5px ' + FONT; c.fillText(r.jml, xs[3] - 14, cy); }
       if (r.kej) {
         c.textAlign = 'left';
         c.fillStyle = r.st === 'bad' ? '#c62d24' : MUTED;
-        c.fillText(muat(r.kej, KOL[2][1] - 28, 12.5, r.st === 'bad' ? '800' : '600'), xs[2] + 14, cy);
+        c.fillText(muat(r.kej, KOL[3][1] - 28, 12.5, r.st === 'bad' ? '800' : '600'), xs[3] + 14, cy);
       }
       if (r.st === 'ok') {
         const t = 'Tercatat di Sistem';
         c.font = '800 11px ' + FONT;
-        const pw = c.measureText(t).width + 24, px = (xs[3] + xs[4]) / 2 - pw / 2;
+        const pw = c.measureText(t).width + 24, px = (xs[4] + xs[5]) / 2 - pw / 2;
         c.fillStyle = '#cdeedb'; rr(px, cy - 11, pw, 22, 11); c.fill();
         c.fillStyle = '#17794a'; c.textAlign = 'center'; c.fillText(t, px + pw / 2, cy + 0.5);
       }
@@ -445,39 +393,39 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
   }
 
-  // Kartu di layar: kepala + tabel HTML. Tema mengikuti situs; bulan tercatat hijau, belum bayar merah, selain itu polos.
-  function bukaKartu(jenis, namaOrang) {
-    const d = data;
-    if (!d) return;
+  // Kartu di layar: dropdown nama + tahun, lalu kartu orang yang dipilih. Tema mengikuti situs; bulan tercatat hijau, belum bayar merah, selain itu polos.
+  function kartuView(d, jenis) {
     const x = d[jenis];
-    const o = x.orang.filter(function (v) { return v.nama === namaOrang; })[0];
-    if (!o) return;
     const tahun = [];
     x.bulan.forEach(function (b) { const y = b.slice(0, 4); if (b <= d.bulan_ini && tahun.indexOf(y) < 0) tahun.push(y); });
     if (!tahun.length) tahun.push(d.bulan_ini.slice(0, 4));
-    let thn = tahun.indexOf(d.bulan_ini.slice(0, 4)) >= 0 ? d.bulan_ini.slice(0, 4) : tahun[tahun.length - 1];
+    if (tahun.indexOf(state.thn) < 0) state.thn = tahun.indexOf(d.bulan_ini.slice(0, 4)) >= 0 ? d.bulan_ini.slice(0, 4) : tahun[tahun.length - 1];
     const stamp = 'Diperbarui ' + d.diperbarui.slice(8, 10) + '/' + d.diperbarui.slice(5, 7) + ' ' + d.diperbarui.slice(11, 16);
 
-    const dlg = document.createElement('dialog');
-    dlg.className = 'iks-kdlg';
-    dlg.setAttribute('aria-label', inisialJudul(jenis) + ' ' + o.nama);
-    const box = el('div', 'iks-kbox');
-    dlg.append(box);
-    dlg.addEventListener('close', function () { dlg.remove(); });
-    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    const c = el('section', 'card dsec iks-kpage');
+    const bar = el('div', 'iks-kbar');
+    const sel = el('select', 'input iks-knama'); sel.setAttribute('aria-label', 'Pilih nama anggota');
+    const ph = el('option', '', 'Pilih nama…'); ph.value = ''; sel.append(ph);
+    x.orang.forEach(function (o, k) { const op = el('option', '', o.nama); op.value = String(k); sel.append(op); });
+    const idx0 = x.orang.findIndex(function (o) { return o.nama === state.nama[jenis]; });
+    sel.value = idx0 >= 0 ? String(idx0) : '';
+    const chips = el('div', 'iks-kchips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Tahun');
+    bar.append(sel, chips);
+    const holder = el('div', 'iks-kisi');
+    c.append(bar, holder);
 
     function gambar() {
-      const rows = barisKartu(d, jenis, o, thn);
-      const top = el('div', 'iks-ktop');
-      const chips = el('div', 'iks-kchips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Tahun');
+      chips.replaceChildren();
       tahun.forEach(function (y) {
-        const b = el('button', 'iks-kchip', y); b.type = 'button'; b.setAttribute('aria-pressed', y === thn ? 'true' : 'false');
-        b.addEventListener('click', function () { thn = y; gambar(); });
+        const b = el('button', 'iks-kchip', y); b.type = 'button'; b.setAttribute('aria-pressed', y === state.thn ? 'true' : 'false');
+        b.addEventListener('click', function () { state.thn = y; gambar(); });
         chips.append(b);
       });
-      const tutup = el('button', 'iks-kx'); tutup.type = 'button'; tutup.setAttribute('aria-label', 'Tutup'); tutup.textContent = '✕';
-      tutup.addEventListener('click', function () { dlg.close(); });
-      top.append(chips, tutup);
+      const o = sel.value === '' ? null : x.orang[+sel.value];
+      state.nama[jenis] = o ? o.nama : '';
+      if (!o) { holder.replaceChildren(el('p', 'hint iks-kkosong', 'Pilih nama untuk melihat kartu iuran.')); return; }
+      const thn = state.thn;
+      const rows = barisKartu(d, jenis, o, thn);
 
       const card = el('div', 'iks-kcard');
       const head = el('div', 'iks-khead');
@@ -490,12 +438,12 @@
       const wrap = el('div', 'iks-ktw');
       const t = el('table', 'iks-ktbl');
       const hd = el('thead'); const hr = el('tr');
-      [['Bulan', ''], ['Jumlah', 'jr'], ['Keterangan', ''], ['Verifikasi', 'vr']].forEach(function (h) { hr.append(el('th', h[1], h[0])); });
+      [['Bulan', ''], ['Iuran', 'jr'], ['Jumlah', 'jr'], ['Keterangan', ''], ['Verifikasi', 'vr']].forEach(function (h) { hr.append(el('th', h[1], h[0])); });
       hd.append(hr);
       const tb = el('tbody');
       rows.forEach(function (r) {
         const tr = el('tr', r.st);
-        tr.append(el('td', 'b', r.bulan), el('td', 'j' + (r.jml === '–' ? ' nol' : ''), r.jml), el('td', 'k', r.kej));
+        tr.append(el('td', 'b', r.bulan), el('td', 'i', r.iur), el('td', 'j' + (r.jml === '–' ? ' nol' : ''), r.jml), el('td', 'k', r.kej));
         const tv = el('td', 'v');
         if (r.st === 'ok') {
           const pil = el('span', 'iks-kpil'); pil.title = 'Tercatat di Sistem';
@@ -529,13 +477,11 @@
         });
       });
       aksi.append(bp, bj);
-      box.replaceChildren(top, card, aksi);
+      holder.replaceChildren(card, aksi);
     }
+    sel.addEventListener('change', gambar);
     gambar();
-    document.body.append(dlg);
-    dlg.showModal();
-    const first = dlg.querySelector('.iks-kchip[aria-pressed="true"]');
-    if (first) first.focus();
+    return c;
   }
 
   let data = null;

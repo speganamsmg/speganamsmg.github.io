@@ -177,23 +177,17 @@ select.input { appearance: auto; }
 .iks-gab .kpi span { font-size: 0.72rem; }
 
 /* ── Kartu iuran per orang ── */
-.iks-tbl tbody tr.klik { cursor: pointer; }
-.iks-tbl tbody tr.klik:hover th, .iks-tbl tbody tr.klik:hover td { filter: brightness(0.97); }
-:root[data-theme="dark"] .iks-tbl tbody tr.klik:hover th, :root[data-theme="dark"] .iks-tbl tbody tr.klik:hover td { filter: brightness(1.12); }
-.iks-tbl tbody tr.klik:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.iks-ktip { margin: 0.1rem 0 0.4rem; font-size: 0.8rem; }
-
-.iks-kdlg { --ok: #16a05a; --ok-bg: color-mix(in srgb, #16a05a 14%, var(--surface)); --bad: #d8392f; --bad-bg: color-mix(in srgb, #d8392f 10%, var(--surface));
-  width: min(44rem, calc(100vw - 1.2rem)); max-height: calc(100dvh - 1.2rem); padding: 0; border: 0; background: transparent; color: var(--ink); overflow: visible; }
-:root[data-theme="dark"] .iks-kdlg { --ok: #4fd98f; --bad: #ff8a80; --ok-bg: color-mix(in srgb, #4fd98f 15%, var(--surface)); --bad-bg: color-mix(in srgb, #ff8a80 13%, var(--surface)); }
-.iks-kdlg::backdrop { background: rgba(8, 14, 29, 0.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
-.iks-kbox { max-height: calc(100dvh - 1.2rem); overflow-y: auto; overscroll-behavior: contain; padding: 0.1rem; }
-.iks-ktop { display: flex; align-items: center; justify-content: flex-end; gap: 0.45rem; margin-bottom: 0.7rem; }
-.iks-kchips { display: flex; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; }
+.iks-kpage { --ok: #16a05a; --ok-bg: color-mix(in srgb, #16a05a 14%, var(--surface)); --bad: #d8392f; --bad-bg: color-mix(in srgb, #d8392f 10%, var(--surface)); }
+:root[data-theme="dark"] .iks-kpage { --ok: #4fd98f; --bad: #ff8a80; --ok-bg: color-mix(in srgb, #4fd98f 15%, var(--surface)); --bad-bg: color-mix(in srgb, #ff8a80 13%, var(--surface)); }
+.iks-kbar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
+.iks-knama { flex: 1 1 16rem; min-width: 0; }
+.iks-kisi { max-width: 60rem; margin: 0 auto; }
+.iks-kpage .iks-knm { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; margin: 1.1rem 0 0; }
+.iks-kpage .iks-kjn { margin: 0.2rem 0 0; font-size: 0.95rem; }
+.iks-kkosong { text-align: center; padding: 2.2rem 0.5rem; margin: 0; }
 .iks-kchip { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 99px; padding: 0.4rem 0.95rem; font: inherit; font-weight: 800; font-size: 0.85rem; cursor: pointer; }
 .iks-kchip[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.iks-kx { width: 2.4rem; height: 2.4rem; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 1rem; cursor: pointer; display: grid; place-items: center; padding: 0; }
-.iks-kchip:focus-visible, .iks-kx:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.iks-kchip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .iks-kcard { background: var(--surface); border: 1px solid var(--line); border-radius: 1.7rem; overflow: hidden; box-shadow: 0 34px 70px -34px rgba(12, 22, 56, 0.55); }
 .iks-khead { padding: 1.35rem 1.5rem 1.1rem; background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 55%), linear-gradient(180deg, color-mix(in srgb, var(--ink) 5%, var(--surface)), var(--surface)); }
 .iks-korg { display: flex; align-items: center; gap: 0.7rem; }
@@ -210,10 +204,11 @@ select.input { appearance: auto; }
 .iks-ktbl td { padding: 0.66rem 0.9rem; border-top: 1px solid var(--line); background: var(--surface); }
 .iks-ktbl td + td, .iks-ktbl th + th { border-left: 1px solid var(--line); }
 .iks-ktbl td.b { font-weight: 800; white-space: nowrap; }
+.iks-ktbl td.i { text-align: right; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; width: 6.6rem; white-space: nowrap; }
 .iks-ktbl td.j { text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; width: 7.4rem; white-space: nowrap; }
 .iks-ktbl td.j.nol { color: var(--muted); font-weight: 600; }
 .iks-ktbl td.k { color: var(--muted); font-weight: 600; }
-.iks-ktbl td.v { width: 11.5rem; text-align: center; }
+.iks-ktbl td.v { width: 10.5rem; text-align: center; }
 .iks-ktbl tr.ok td { background: var(--ok-bg); }
 .iks-ktbl tr.bad td { background: var(--bad-bg); }
 .iks-ktbl tr.bad td.k { color: var(--bad); font-weight: 800; }
@@ -226,13 +221,15 @@ select.input { appearance: auto; }
 .iks-kact { display: flex; gap: 0.6rem; margin-top: 0.8rem; }
 .iks-kact .btn { flex: 1; }
 @media (max-width: 560px) {
-  .iks-kdlg { width: calc(100vw - 0.8rem); }
   .iks-khead { padding: 1.1rem 1rem 0.95rem; }
-  .iks-knm { font-size: 1.3rem; }
+  .iks-kpage .iks-knm { font-size: 1.3rem; }
   .iks-ktw { padding: 0 0.6rem 0.7rem; }
-  .iks-ktbl { font-size: 0.84rem; }
-  .iks-ktbl th, .iks-ktbl td { padding: 0.55rem 0.5rem; }
-  .iks-ktbl td.j { width: 4.9rem; }
+  .iks-ktbl { font-size: 0.78rem; }
+  .iks-ktbl th, .iks-ktbl td { padding: 0.5rem 0.38rem; }
+  .iks-ktbl th { font-size: 0.6rem; letter-spacing: 0.03em; }
+  .iks-ktbl td.i { width: 4.4rem; }
+  .iks-ktbl td.j { width: 4.4rem; }
+  .iks-ktbl td.b { font-size: 0.8rem; }
   .iks-ktbl td.v { width: 2.5rem; padding-left: 0; padding-right: 0; }
   .iks-ktbl th.vr { font-size: 0; padding: 0; }
   .iks-ktbl th.vr::after { content: "✓"; font-size: 0.8rem; }
