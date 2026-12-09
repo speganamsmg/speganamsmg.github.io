@@ -177,22 +177,13 @@ select.input { appearance: auto; }
 .iks-gab .kpi span { font-size: 0.72rem; }
 
 /* ── Kartu iuran per orang ── */
-.iks-duo { display: grid; gap: 1rem; align-items: start; }
-.iks-duo > .iks-kpage { order: -1; }   /* HP: kartu di atas daftar */
-@media (min-width: 1024px) {   /* desktop: kartu di kiri, daftar di kanan */
-  .iks-duo { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
-  .iks-duo > .iks-sheetcard:has(.iks-sheet) { display: block; padding: 1.2rem 0.9rem; }
-  .iks-duo > .iks-sheetcard .iks-sheet { max-height: 70vh; }
-  .iks-duo > .iks-sheetcard .iks-tbl .c-nama { min-width: 8rem; max-width: 11rem; }
-  .iks-duo > .iks-sheetcard .iks-tbl .c-ket { min-width: 6.5rem; }
-}
 .iks-kpage { container-type: inline-size; --ok: #16a05a; --ok-bg: color-mix(in srgb, #16a05a 14%, var(--surface)); --bad: #d8392f; --bad-bg: color-mix(in srgb, #d8392f 10%, var(--surface)); }
 :root[data-theme="dark"] .iks-kpage { --ok: #4fd98f; --bad: #ff8a80; --ok-bg: color-mix(in srgb, #4fd98f 15%, var(--surface)); --bad-bg: color-mix(in srgb, #ff8a80 13%, var(--surface)); }
 .iks-kjudul { margin: 0 0 0.15rem; font-size: 1.15rem; font-weight: 800; letter-spacing: -0.02em; }
 .iks-ksub { margin: 0 0 0.8rem; }
 .iks-kbar { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 0.9rem; }
 .iks-knama { flex: 1 1 16rem; min-width: 0; }
-.iks-kisi { max-width: 60rem; margin: 0 auto; }
+.iks-kisi { width: 100%; }
 .iks-kpage .iks-knm { font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; margin: 1.1rem 0 0; }
 .iks-kpage .iks-kjn { margin: 0.2rem 0 0; font-size: 0.95rem; }
 .iks-kkosong { text-align: center; padding: 2.2rem 0.5rem; margin: 0; }
@@ -252,15 +243,15 @@ select.input { appearance: auto; }
 }
 
 /* ── Penyegaran tampilan: label, target sentuh, baris terpilih ── */
-.iks-lbl { display: block; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.iks-lbl > select, .iks-lbl > .iks-kchips { margin-top: 0.3rem; text-transform: none; letter-spacing: 0; }
+.iks-fld { display: block; min-width: 0; }
+.iks-cap { display: block; margin-bottom: 0.35rem; font-size: 0.74rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.iks-fld select.input, .iks-fld input.input { font-size: 1rem; }
 .iks-kbar { align-items: flex-end; }
 .iks-knm-l { flex: 1 1 14rem; min-width: 0; }
 .iks-kth-l { flex: none; }
-.iks-kth-l .iks-kchips { margin-top: 0.3rem; }
 .iks-kchip { min-height: 2.6rem; }
-.iks-sheetcard > .iks-lbl { margin-bottom: 0.7rem; }
-.iks-sheetcard > .iks-lbl .iks-bln { margin: 0.3rem 0 0; }
+.iks-sheetcard > .iks-fld { margin-bottom: 0.7rem; }
+.iks-sheetcard > .iks-fld .iks-bln { margin: 0; font-size: 1rem; }
 .iks-tbl tbody tr.klik { cursor: pointer; }
 .iks-tbl tbody tr.klik:hover th, .iks-tbl tbody tr.klik:hover td { filter: brightness(0.97); }
 :root[data-theme="dark"] .iks-tbl tbody tr.klik:hover th, :root[data-theme="dark"] .iks-tbl tbody tr.klik:hover td { filter: brightness(1.14); }
@@ -290,3 +281,22 @@ select.input { appearance: auto; }
 .iks-kpil { color: var(--ok-teks); }
 :root:not([data-theme="dark"]) .iks-kpil { color: var(--ok-teks); }
 .iks-out .o-cat { color: color-mix(in srgb, var(--muted) 75%, var(--ink)); }
+
+/* ── Sub-tab: Daftar Iuran per Bulan | Cek Kartu Iuran ── */
+.iks-stabs { display: flex; gap: 0.5rem; margin: 0 0 0.9rem; flex-wrap: wrap; }
+.iks-stab { border: 1px solid var(--line); background: var(--surface); color: var(--muted); border-radius: 99px; padding: 0.6rem 1.1rem; min-height: 2.75rem; font: inherit; font-weight: 800; font-size: 0.92rem; cursor: pointer; }
+.iks-stab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.iks-stab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) { .iks-stabs { flex-wrap: nowrap; } .iks-stab { flex: 1; padding: 0.6rem 0.4rem; font-size: 0.86rem; } }
+
+/* ── Kolom nama yang bisa diketik ── */
+.iks-cb { position: relative; }
+.iks-cbin { padding-right: 2.6rem; font-weight: 700; }
+.iks-cbbtn { position: absolute; right: 0.3rem; top: 50%; transform: translateY(-50%); width: 2.2rem; height: 2.2rem; border: 0; border-radius: 0.6rem; background: transparent; color: var(--muted); font-size: 1rem; cursor: pointer; }
+.iks-cblist { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 0.3rem); margin: 0; padding: 0.3rem; list-style: none; max-height: min(18rem, 50dvh); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 0.9rem; box-shadow: 0 22px 44px -18px rgba(12, 22, 56, 0.5); }
+.iks-cblist[hidden] { display: none; }
+.iks-cbopt, .iks-cbnone { padding: 0.7rem 0.8rem; border-radius: 0.6rem; font-size: 1rem; line-height: 1.3; }
+.iks-cbopt { cursor: pointer; font-weight: 600; }
+.iks-cbopt:hover, .iks-cbopt.aktif { background: var(--tint); }
+.iks-cbopt.dipilih { font-weight: 800; box-shadow: inset 3px 0 0 var(--ink); }
+.iks-cbnone { color: var(--muted); }

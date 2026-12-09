@@ -7,7 +7,7 @@
   const KEY = 'laporan';
   const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
   const BLN_PENUH = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  const state = { tab: 'sosial', q: '', bln: '', reset: false, hanya: false, nama: { sosial: '', pensiun: '' }, thn: '' };
+  const state = { tab: 'sosial', q: '', bln: '', reset: false, hanya: false, nama: { sosial: '', pensiun: '' }, thn: '', sub: 'daftar' };
   let last = '';
   let timer = 0;
 
@@ -137,8 +137,7 @@
   // opsional = iuran sukarela (Pensiun): yang tidak membayar tidak diberi warna merah dan tidak disebut "belum".
   function tabel(x, daftar, opsional) {
     const c = el('section', 'card dsec iks-sheetcard');
-    c.append(el('h2', 'iks-kjudul', 'Iuran per Bulan'), el('p', 'hint iks-ksub', 'Pilih bulan, lalu cari nama anggota.'));
-    const lb = el('label', 'iks-lbl', 'Bulan'); const pb = pilihBulan(daftar); lb.append(pb);
+    const lb = el('label', 'iks-fld'); lb.append(el('span', 'iks-cap', 'Bulan'), pilihBulan(daftar));
     c.append(lb);
     const i = x.bulan.indexOf(state.bln);
     if (i < 0) { c.append(el('p', 'hint', 'Bulan ini belum ada di sheet iuran.')); return c; }
@@ -192,7 +191,7 @@
         tr.classList.add('klik'); tr.tabIndex = 0; tr.setAttribute('role', 'button');
         tr.setAttribute('aria-label', 'Lihat kartu iuran ' + o.nama);
         if (o.nama === state.nama[jenisIni]) { tr.classList.add('dipilih'); tr.setAttribute('aria-pressed', 'true'); }
-        const pilih = function () { pilihNama(jenisIni, o.nama, body, tr); };
+        const pilih = function () { pilihNama(jenisIni, o.nama); };
         tr.addEventListener('click', pilih);
         tr.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pilih(); } });
         body.append(tr);
@@ -216,29 +215,27 @@
     return c;
   }
 
-  // Ketuk nama di daftar: kartu orang itu terisi, barisnya ditandai; di layar sempit halaman naik ke kartu.
-  function pilihNama(jenis, nama, body, tr) {
-    const kp = stage.querySelector('.iks-kpage');
-    if (!kp) return;
-    kp.dispatchEvent(new CustomEvent('iks-pilih', { detail: nama }));
-    body.querySelectorAll('tr.dipilih').forEach(function (r) { r.classList.remove('dipilih'); r.removeAttribute('aria-pressed'); });
-    tr.classList.add('dipilih'); tr.setAttribute('aria-pressed', 'true');
-    const r = kp.getBoundingClientRect();
-    if (window.innerWidth < 1024 || r.top < 0 || r.top > window.innerHeight * 0.5) {
-      const kurang = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      kp.scrollIntoView({ behavior: kurang ? 'auto' : 'smooth', block: 'start' });
-    }
+  // Ketuk nama di daftar: pindah ke sub-tab Cek Kartu dengan kartu orang itu.
+  function pilihNama(jenis, nama) {
+    state.nama[jenis] = nama;
+    state.sub = 'kartu';
+    draw();
+    window.scrollTo({ top: 0 });
   }
 
-  // Tab Sosial dan Pensiun: tabel iuran bulanan (seperti semula) + kartu per orang lewat dropdown.
-  // Kartu (dropdown + kartu) di atas, tabel bulanan di bawahnya.
+  // Tab Sosial dan Pensiun punya dua sub-tab, ditampilkan sendiri-sendiri: Daftar Iuran per Bulan dan Cek Kartu Iuran.
   function tabelView(x, daftar, opsional) {
     const f = document.createDocumentFragment();
     if (!x.ok) { f.append(note('Data belum tersedia', x.pesan)); return f; }
     if (!x.bulan.length || !x.orang.length) { f.append(note('Belum ada data iuran', 'Daftar anggota atau judul bulan belum diisi.')); return f; }
-    const duo = el('div', 'iks-duo');
-    duo.append(tabel(x, daftar, opsional), kartuView(data, opsional ? 'pensiun' : 'sosial'));
-    f.append(duo);
+    const st = el('div', 'iks-stabs'); st.setAttribute('role', 'tablist'); st.setAttribute('aria-label', 'Tampilan');
+    [['daftar', 'Daftar Iuran per Bulan'], ['kartu', 'Cek Kartu Iuran']].forEach(function (t) {
+      const b = el('button', 'iks-stab', t[1]); b.type = 'button'; b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', state.sub === t[0] ? 'true' : 'false');
+      b.addEventListener('click', function () { if (state.sub !== t[0]) { state.sub = t[0]; state.reset = true; draw(); } });
+      st.append(b);
+    });
+    f.append(st, state.sub === 'kartu' ? kartuView(data, opsional ? 'pensiun' : 'sosial') : tabel(x, daftar, opsional));
     return f;
   }
 
@@ -503,16 +500,60 @@
     const stamp = 'Diperbarui ' + d.diperbarui.slice(8, 10) + '/' + d.diperbarui.slice(5, 7) + ' ' + d.diperbarui.slice(11, 16);
 
     const c = el('section', 'card dsec iks-kpage');
-    c.append(el('h2', 'iks-kjudul', 'Cek Kartu Iuran'), el('p', 'hint iks-ksub', 'Pilih nama untuk melihat riwayat pembayaran iuran.'));
+    c.append(el('p', 'hint iks-ksub', 'Ketik nama atau pilih dari daftar untuk melihat riwayat pembayaran iuran.'));
     const bar = el('div', 'iks-kbar');
-    const sel = el('select', 'input iks-knama'); sel.setAttribute('aria-label', 'Pilih nama anggota');
-    const ph = el('option', '', 'Pilih nama anggota…'); ph.value = ''; sel.append(ph);
-    x.orang.forEach(function (o, k) { const op = el('option', '', o.nama); op.value = String(k); sel.append(op); });
-    const idx0 = x.orang.findIndex(function (o) { return o.nama === state.nama[jenis]; });
-    sel.value = idx0 >= 0 ? String(idx0) : '';
+    // Kolom nama: bisa diketik (mencari) atau dibuka sebagai daftar penuh.
+    let cur = x.orang.findIndex(function (o) { return o.nama === state.nama[jenis]; });
+    let act = -1, tampil = [];
+    const cb = el('div', 'iks-cb');
+    const inp = el('input', 'input iks-cbin'); inp.type = 'text'; inp.autocomplete = 'off'; inp.spellcheck = false;
+    inp.placeholder = 'Ketik atau pilih nama anggota…';
+    const lid = 'iks-cb-' + jenis;
+    inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-autocomplete', 'list'); inp.setAttribute('aria-expanded', 'false'); inp.setAttribute('aria-controls', lid);
+    inp.setAttribute('aria-label', 'Nama anggota');
+    const tbl = el('button', 'iks-cbbtn'); tbl.type = 'button'; tbl.tabIndex = -1; tbl.setAttribute('aria-label', 'Tampilkan semua nama'); tbl.textContent = '▾';
+    const ul = el('ul', 'iks-cblist'); ul.id = lid; ul.setAttribute('role', 'listbox'); ul.hidden = true;
+    cb.append(inp, tbl, ul);
+    const lnm = el('div', 'iks-fld iks-knm-l'); lnm.append(el('span', 'iks-cap', 'Nama anggota'), cb);
+    function tutupDaftar() { ul.hidden = true; inp.setAttribute('aria-expanded', 'false'); act = -1; }
+    function bukaDaftar(q) {
+      const kata = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+      tampil = [];
+      x.orang.forEach(function (o, k) { const n = o.nama.toLowerCase(); if (kata.every(function (w) { return n.indexOf(w) >= 0; })) tampil.push(k); });
+      ul.replaceChildren();
+      if (!tampil.length) { const li = el('li', 'iks-cbnone', 'Nama tidak ditemukan.'); li.setAttribute('role', 'presentation'); ul.append(li); }
+      tampil.forEach(function (k, n) {
+        const li = el('li', 'iks-cbopt' + (k === cur ? ' dipilih' : ''), x.orang[k].nama); li.setAttribute('role', 'option'); li.id = lid + '-' + k;
+        li.setAttribute('aria-selected', k === cur ? 'true' : 'false');
+        li.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        li.addEventListener('click', function () { pilih(k); });
+        ul.append(li);
+      });
+      act = -1;
+      ul.hidden = false; inp.setAttribute('aria-expanded', 'true');
+    }
+    function sorot(n) {
+      const li = ul.querySelectorAll('.iks-cbopt');
+      li.forEach(function (e) { e.classList.remove('aktif'); });
+      if (n < 0 || n >= li.length) { act = -1; inp.removeAttribute('aria-activedescendant'); return; }
+      act = n; li[n].classList.add('aktif'); inp.setAttribute('aria-activedescendant', li[n].id);
+      li[n].scrollIntoView({ block: 'nearest' });
+    }
+    function pilih(k) { cur = k; inp.value = x.orang[k].nama; tutupDaftar(); inp.blur(); gambar(); }
+    inp.addEventListener('focus', function () { inp.select(); bukaDaftar(''); });
+    inp.addEventListener('input', function () { bukaDaftar(inp.value); });
+    inp.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); if (ul.hidden) bukaDaftar(inp.value); sorot(Math.min(act + 1, tampil.length - 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); sorot(Math.max(act - 1, 0)); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (!ul.hidden && tampil.length) pilih(tampil[act >= 0 ? act : 0]); }
+      else if (e.key === 'Escape') { tutupDaftar(); inp.value = cur >= 0 ? x.orang[cur].nama : ''; }
+    });
+    inp.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement === inp) return; tutupDaftar(); inp.value = cur >= 0 ? x.orang[cur].nama : ''; }, 120); });
+    tbl.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    tbl.addEventListener('click', function () { if (ul.hidden) { inp.focus(); } else { tutupDaftar(); } });
+    if (cur >= 0) inp.value = x.orang[cur].nama;
     const chips = el('div', 'iks-kchips'); chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Tahun');
-    const lnm = el('label', 'iks-lbl iks-knm-l', 'Nama anggota'); lnm.append(sel);
-    const lth = el('div', 'iks-lbl iks-kth-l'); lth.append(el('span', '', 'Tahun'), chips);
+    const lth = el('div', 'iks-fld iks-kth-l'); lth.append(el('span', 'iks-cap', 'Tahun'), chips);
     bar.append(lnm, lth);
     const holder = el('div', 'iks-kisi');
     c.append(bar, holder);
@@ -524,7 +565,7 @@
         b.addEventListener('click', function () { state.thn = y; gambar(); });
         chips.append(b);
       });
-      const o = sel.value === '' ? null : x.orang[+sel.value];
+      const o = cur < 0 ? null : x.orang[cur];
       state.nama[jenis] = o ? o.nama : '';
       if (!o) { holder.replaceChildren(el('p', 'hint iks-kkosong', 'Kartu akan tampil di sini setelah kamu memilih nama.')); return; }
       const thn = state.thn;
@@ -582,11 +623,6 @@
       aksi.append(bp, bj);
       holder.replaceChildren(card, aksi);
     }
-    sel.addEventListener('change', gambar);
-    c.addEventListener('iks-pilih', function (e) {
-      const k = x.orang.findIndex(function (o) { return o.nama === e.detail; });
-      if (k >= 0) { sel.value = String(k); gambar(); }
-    });
     gambar();
     return c;
   }
